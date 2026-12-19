@@ -1,19 +1,21 @@
 #!/bin/bash
-# Builds a stand-in home folder full of fake clutter, so you can try Sift
-# (and trash things) without touching your own files.
+# Builds a stand-in home folder full of fake clutter, so you can try Toss
+# (and trash things) without touching your own files. It has its own .Trash, so
+# Toss never moves anything into your real Trash while you test.
 #
-#   Scripts/make-demo-home.sh [folder]        default folder: /tmp/sift-demo-home
+#   Scripts/make-demo-home.sh [folder]        default folder: /tmp/toss-demo-home
 #
-# Then run Sift against it:
-#   open Sift.app --args -SiftHome /tmp/sift-demo-home -SiftLargeFileMB 20
+# Then run Toss against it:
+#   open Toss.app --args -TossHome /tmp/toss-demo-home -TossLargeFileMB 20
 # or in Xcode: Product > Scheme > Edit Scheme > Run > Arguments.
 set -euo pipefail
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 
-DEMO="${1:-/tmp/sift-demo-home}"
-MARKER="$DEMO/.sift-demo"
+DEMO="${1:-/tmp/toss-demo-home}"
+MARKER="$DEMO/.toss-demo"
 
 if [[ -e "$DEMO" && ! -e "$MARKER" ]]; then
-  echo "Refusing to overwrite $DEMO: it isn't a Sift demo folder." >&2
+  echo "Refusing to overwrite $DEMO: it isn't a Toss demo folder." >&2
   exit 1
 fi
 rm -rf "$DEMO"
@@ -30,6 +32,22 @@ blob() { mkdir -p "$(dirname "$1")"; head -c $(($2 * 1024)) /dev/urandom > "$1";
 # A real PNG (rendered from a system icon), so thumbnails have something to show.
 picture() { mkdir -p "$(dirname "$1")"; sips -s format "${3:-png}" -Z 640 "$ICONS/$2.icns" --out "$1" >/dev/null 2>&1; }
 old() { touch -t "$OLD" "$@"; }
+
+# A real, playable clip of about the given size in MB, so Quick Look can play it.
+# Falls back to random bytes if Swift isn't available.
+TOOLS="$(mktemp -d)"
+trap 'rm -rf "$TOOLS"' EXIT
+VIDEO_TOOL="$TOOLS/make-demo-video"
+swiftc -O "$SCRIPTS/make-demo-video.swift" -o "$VIDEO_TOOL" 2>/dev/null || VIDEO_TOOL=""
+# Real photos and PDFs, so Quick Look can show them. Same fallback.
+FILE_TOOL="$TOOLS/make-demo-file"
+swiftc -O "$SCRIPTS/make-demo-file.swift" -o "$FILE_TOOL" 2>/dev/null || FILE_TOOL=""
+document() { mkdir -p "$(dirname "$1")"; [ -n "$FILE_TOOL" ] && "$FILE_TOOL" "$1" "$2" || blob "$1" "$3"; }
+video() {
+  mkdir -p "$(dirname "$1")"
+  if [[ -n "$VIDEO_TOOL" ]]; then "$VIDEO_TOOL" "$1" "$2" "${3:-$(basename "${1%.*}")}"
+  else blob "$1" $(($2 * 1024)); fi
+}
 
 # Apps, and installers for them in Downloads
 mkdir -p "Applications/Firefox.app" "Applications/Slack.app" "Applications/Utilities/Docker.app"
@@ -51,7 +69,7 @@ for icon in $(ls "$ICONS" | grep '\.icns$' | grep -E 'Alert|Bookmark|Favorite|Ne
   picture "$file" "$icon" && old "$file"
 done
 picture "Desktop/Screenshot 2026-12-18 at 09.30.00.png" GenericDocumentIcon   # recent: left alone
-blob "Desktop/Screen Recording 2024-02-01 at 09.00.00.mov" 6144 && old "Desktop/Screen Recording 2024-02-01 at 09.00.00.mov"
+video "Desktop/Screen Recording 2024-02-01 at 09.00.00.mov" 6 "Screen Recording" && old "Desktop/Screen Recording 2024-02-01 at 09.00.00.mov"
 
 # Loose images in Downloads and on the Desktop
 picture "Downloads/meme.jpg" GenericApplicationIcon jpeg && old "Downloads/meme.jpg"
@@ -61,16 +79,16 @@ old "Downloads/IMG_2042.jpg"
 picture "Downloads/wallpaper-final.jpg" ApplicationsFolderIcon jpeg && old "Downloads/wallpaper-final.jpg"
 picture "Desktop/inspiration.png" HomeFolderIcon && old "Desktop/inspiration.png"
 
-# Large files nobody opened in a while (use -SiftLargeFileMB 20)
-blob "Movies/Old Export.mov" 46000 && old "Movies/Old Export.mov"
+# Large files nobody opened in a while (use -TossLargeFileMB 20)
+video "Movies/Old Export.mov" 46 && old "Movies/Old Export.mov"
 blob "Documents/Backups/VM Snapshot.dmg" 31000 && touch -t "$OLDER" "Documents/Backups/VM Snapshot.dmg"
 blob "Documents/dataset.csv" 24000 && old "Documents/dataset.csv"
 
 # Exact duplicates
-blob "Documents/Invoice-2024.pdf" 800 && old "Documents/Invoice-2024.pdf"
+document "Documents/Invoice-2024.pdf" "Invoice 2024-031" 800 && old "Documents/Invoice-2024.pdf"
 cp "Documents/Invoice-2024.pdf" "Downloads/Invoice-2024 (1).pdf"
 cp "Documents/Invoice-2024.pdf" "Desktop/Invoice-2024 copy.pdf"
-blob "Pictures/Trip/IMG_0001.heic" 1200
+document "Pictures/Trip/IMG_0001.heic" "IMG_0001" 1200
 cp "Pictures/Trip/IMG_0001.heic" "Downloads/IMG_0001.heic"
 
 # Developer caches and an inactive project
@@ -83,5 +101,19 @@ echo "home = /usr/bin" > "Developer/old-script/.venv/pyvenv.cfg"
 echo "requests" > "Developer/old-script/requirements.txt" && touch -t "$OLDER" "Developer/old-script/requirements.txt"
 blob "Developer/active-app/node_modules/react/index.js" 512
 echo '{"name":"active-app"}' > "Developer/active-app/package.json"
+
+# More tool caches, and build output in projects nobody touched for months
+blob "Library/Caches/ms-playwright/chromium-1140/chrome-mac/Chromium" 6144
+blob ".cargo/registry/cache/index.crates.io/serde-1.0.200.crate" 2048
+blob "Library/Caches/JetBrains/IntelliJIdea2024.1/index/data" 3072
+blob "Developer/old-crate/target/debug/old-crate" 4096
+echo '[package]' > "Developer/old-crate/Cargo.toml" && touch -t "$OLDER" "Developer/old-crate/Cargo.toml"
+blob "Developer/OldKit/.build/debug/OldKit.build/OldKit.o" 3072
+echo '// swift-tools-version:5.9' > "Developer/OldKit/Package.swift" && touch -t "$OLDER" "Developer/OldKit/Package.swift"
+
+# The demo's own Trash: Toss moves demo files here instead of your real Trash.
+blob ".Trash/Old Presentation.key" 5120
+video ".Trash/screen-recording-draft.mov" 9
+mkdir -p ".Trash/old-photos" && blob ".Trash/old-photos/IMG_2001.jpg" 2048
 
 echo "Demo home ready: $DEMO ($(du -sh "$DEMO" | cut -f1))"
