@@ -52,7 +52,7 @@ public struct DuplicateRule: Rule {
                 id: "duplicates.similar",
                 category: category,
                 title: "Similar photos",
-                reason: "Shots that look nearly the same, taken minutes apart. The largest of each set stays.",
+                reason: "Shots that look nearly the same, taken minutes apart. The sharpest of each set stays.",
                 confidence: .review,
                 items: similar
             ),

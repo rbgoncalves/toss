@@ -27,7 +27,7 @@ struct SelectionBar: View {
                 bar {
                     selectionSummary(items)
                     if !category.deletesPermanently {
-                        Button("Ignore") { model.ignoreChecked(in: category) }
+                        Button("Keep") { model.keepChecked(in: category) }
                             .buttonStyle(.toss)
                             .help("Don't suggest these again. You can undo, or bring them back in Settings.")
                     }
@@ -42,13 +42,13 @@ struct SelectionBar: View {
             } else if let category, !items.isEmpty {
                 bar {
                     selectionSummary(items)
-                    Button("Ignore") { model.ignoreChecked(in: category) }
+                    Button("Keep") { model.keepChecked(in: category) }
                         .buttonStyle(.toss)
                         .help("Don't suggest these again. You can undo, or bring them back in Settings.")
                     Button {
                         Task { await model.moveCheckedToTrash(in: category) }
                     } label: {
-                        HStack(spacing: 6) { Text(category.section == .photos ? "Remove from Photos" : "Move to Trash"); Kbd(keys: "⌘⌫", dark: true) }
+                        HStack(spacing: 6) { Text(category == .photoLibrary ? "Remove from Photos" : "Move to Trash"); Kbd(keys: "⌘⌫", dark: true) }
                     }
                     .buttonStyle(.toss(.primary))
                     .keyboardShortcut(.delete, modifiers: .command)

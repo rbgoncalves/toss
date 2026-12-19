@@ -50,12 +50,12 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Ignored items") {
-                LabeledContent(model.ignoredCount == 0
-                    ? "Nothing ignored"
-                    : "\(AppModel.count(model.ignoredCount)) won't be suggested") {
-                    Button("Show Again") { Task { await model.showIgnoredItems() } }
-                        .disabled(model.ignoredCount == 0 || model.isScanning)
+            Section("Kept items") {
+                LabeledContent(model.keptCount == 0
+                    ? "Nothing kept"
+                    : "\(AppModel.count(model.keptCount)) won't be suggested") {
+                    Button("Show Again") { Task { await model.showKeptItems() } }
+                        .disabled(model.keptCount == 0 || model.isScanning)
                 }
             }
         }

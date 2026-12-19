@@ -23,7 +23,7 @@ struct ReviewDeckView: View {
     /// Photos items go to Recently Deleted whatever the setting, so a Photos deck never deletes for good.
     private var deletes: Bool { deleteImmediately && !isLibraryDeck }
     private var isLibraryDeck: Bool {
-        if case .category(let category) = scope { return category.section == .photos }
+        if case .category(let category) = scope { return category == .photoLibrary }
         return false
     }
     @Environment(\.dismiss) private var dismiss

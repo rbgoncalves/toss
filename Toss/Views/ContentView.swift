@@ -1,5 +1,6 @@
 import QuickLook
 import TossCore
+import AppKit
 import SwiftUI
 
 struct ContentView: View {
@@ -58,7 +59,13 @@ struct ContentView: View {
         }
         .task {
             if model.phase == .idle { await model.scan() }
+            model.startWatching()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.appBecameActive()
+        }
+        // A rescan that waited for the deck to close.
+        .onChange(of: model.review) { if model.review == nil { model.appBecameActive() } }
     }
 
     private var deletionTitle: String {

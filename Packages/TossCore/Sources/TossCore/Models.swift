@@ -10,26 +10,8 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
     case archives
     case apps
     case devCaches
-    case libraryScreenshots
-    case librarySimilar
-    case libraryVideos
+    case photoLibrary
     case trash
-
-    public enum Section: String, CaseIterable, Sendable {
-        case files = "Files"
-        case developer = "Developer"
-        case photos = "Photos library"
-        case trash = "Trash"
-    }
-
-    public var section: Section {
-        switch self {
-        case .devCaches: .developer
-        case .libraryScreenshots, .librarySimilar, .libraryVideos: .photos
-        case .trash: .trash
-        default: .files
-        }
-    }
 
     /// Items here are already in the Trash: the only way forward is deleting them for good.
     public var deletesPermanently: Bool {
@@ -38,7 +20,7 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
 
     /// Items are pictures or videos, so they're shown as thumbnails.
     public var isVisual: Bool {
-        self == .screenshots || self == .images || section == .photos
+        self == .screenshots || self == .images || self == .photoLibrary
     }
 
     public var id: String { rawValue }
@@ -53,9 +35,7 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
         case .archives: "Archives"
         case .apps: "Apps"
         case .devCaches: "Dev caches"
-        case .libraryScreenshots: "Screenshots"
-        case .librarySimilar: "Similar shots"
-        case .libraryVideos: "Large videos"
+        case .photoLibrary: "Photos library"
         case .trash: "Trash"
         }
     }
@@ -70,9 +50,7 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
         case .archives: "Zip and tar files in Downloads"
         case .apps: "Apps you haven't opened in a long time"
         case .devCaches: "Build output, package caches and dependencies"
-        case .libraryScreenshots: "Old screenshots in your Photos library"
-        case .librarySimilar: "Photos in your library that look the same"
-        case .libraryVideos: "The biggest videos in your Photos library"
+        case .photoLibrary: "Removed items go to Recently Deleted in Photos, and leave every device that uses iCloud Photos"
         case .trash: "Moving files to the Trash frees nothing until they're deleted from it"
         }
     }
@@ -88,9 +66,7 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
         case .archives: "doc.zipper"
         case .apps: "square.grid.2x2"
         case .devCaches: "hammer"
-        case .libraryScreenshots: "camera.viewfinder"
-        case .librarySimilar: "square.stack"
-        case .libraryVideos: "video"
+        case .photoLibrary: "photo.on.rectangle.angled"
         case .trash: "trash"
         }
     }

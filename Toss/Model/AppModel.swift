@@ -20,7 +20,7 @@ final class AppModel {
     /// What ⌘Z puts back.
     private enum LastAction {
         case trashed([Trasher.TrashedItem])
-        case ignored([URL])
+        case kept([URL])
     }
 
     /// Whether Toss may look in the Photos library. It only asks when the person clicks Connect.
@@ -87,10 +87,10 @@ final class AppModel {
 
     var isScanning: Bool { phase == .scanning }
     var canUndo: Bool { lastAction != nil }
-    var ignoredCount: Int { ignoreList.paths.count }
+    var keptCount: Int { ignoreList.paths.count }
 
     var undoTitle: String {
-        if case .ignored = lastAction { return "Undo Ignore" }
+        if case .kept = lastAction { return "Undo Keep" }
         return "Undo Move to Trash"
     }
 
@@ -146,6 +146,54 @@ final class AppModel {
 
     @ObservationIgnored private var scanTask: Task<Void, Never>?
 
+    // MARK: Rescanning by itself
+
+    @ObservationIgnored private var watcher: FolderWatcher?
+    @ObservationIgnored private var lastScan = Date.distantPast
+    /// Something changed since the last scan.
+    @ObservationIgnored private var isStale = false
+    /// Changes Toss made itself (moving to the Trash, putting back) don't call for a rescan.
+    @ObservationIgnored private var quietUntil = Date.distantPast
+    @ObservationIgnored private var pendingRescan: Task<Void, Never>?
+
+    /// Starts watching the folders Toss looks in, so results stay current without a Rescan button.
+    func startWatching() {
+        guard watcher == nil else { return }
+        let context = makeContext()
+        let folders = [context.downloads, context.desktop, context.documents, context.pictures, context.movies, context.trash]
+            + context.applicationFolders + context.projectRoots + [context.screenshotFolder].compactMap { $0 }
+        watcher = FolderWatcher(folders: folders) { [weak self] in self?.filesChanged() }
+    }
+
+    private func filesChanged() {
+        guard Date.now > quietUntil else { return }
+        isStale = true
+        rescanSoon()
+    }
+
+    /// Coming back to Toss: rescan if something changed, or if the results are old
+    /// (the Photos library and app use aren't watched).
+    func appBecameActive() {
+        if isStale || Date.now.timeIntervalSince(lastScan) > 15 * 60 { rescanSoon(after: 0) }
+    }
+
+    /// Waits for things to settle, then rescans, but only while Toss is in front and the person isn't in the
+    /// middle of something (the Keep or toss deck, a confirmation). Otherwise it waits for the next chance.
+    private func rescanSoon(after delay: TimeInterval = 3) {
+        pendingRescan?.cancel()
+        pendingRescan = Task {
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, phase != .idle, NSApp.isActive, review == nil, pendingDeletion.isEmpty else { return }
+            isStale = false
+            await scan()
+        }
+    }
+
+    /// Toss is about to change files itself.
+    private func quiet() {
+        quietUntil = .now.addingTimeInterval(5)
+    }
+
     /// The previous results stay on screen while a rescan runs. Each category is swapped
     /// in place as its rule reports, so nothing blinks.
     private func runScan() async {
@@ -166,6 +214,7 @@ final class AppModel {
         checked.formIntersection(urls)
         if let focusedURL, !urls.contains(focusedURL) { self.focusedURL = nil }
         if !personChoseCategory { selectedCategory = biggestCategory }
+        lastScan = .now
         phase = .ready
     }
 
@@ -360,7 +409,7 @@ final class AppModel {
     /// True when the selected items would be deleted for good rather than moved to the Trash.
     func deletesPermanently(in category: CleanupCategory) -> Bool {
         // Photos keeps removed items in Recently Deleted, whatever the setting.
-        category.section != .photos && (category.deletesPermanently || Preferences.deleteImmediately)
+        category != .photoLibrary && (category.deletesPermanently || Preferences.deleteImmediately)
     }
 
     func moveCheckedToTrash(in category: CleanupCategory) async {
@@ -378,6 +427,7 @@ final class AppModel {
         let urls = files.map(\.url)
 
         let trashFolder = trashFolder
+        quiet()
         let result = await Task.detached { Trasher.moveToTrash(urls, trash: trashFolder) }.value
         let moved = Set(result.trashed.map(\.original))
         let movedSize = files.filter { moved.contains($0.url) }.totalSize
@@ -419,6 +469,7 @@ final class AppModel {
         guard !items.isEmpty, Preferences.deleteImmediately || items.allSatisfy({ isInTrash($0.url) }) else { return }
         let urls = items.map(\.url)
 
+        quiet()
         let failures = await Task.detached { Trasher.deletePermanently(urls) }.value
         let failed = Set(failures.map(\.url))
         let deleted = Set(urls).subtracting(failed)
@@ -443,13 +494,14 @@ final class AppModel {
         notice = Notice(message: message, canUndo: false)
     }
 
-    /// Puts back what was last trashed or ignored.
+    /// Puts back what was last trashed or kept.
     func undo() async {
         guard let action = lastAction else { return }
         lastAction = nil
 
         switch action {
         case .trashed(let items):
+            quiet()
             let failures = await Task.detached { Trasher.restore(items) }.value
             for failure in failures {
                 logger.error("Could not restore \(failure.url.path, privacy: .private): \(failure.message)")
@@ -462,7 +514,7 @@ final class AppModel {
                     : "Put back \(Self.count(restored)). \(Self.count(failures.count)) couldn't be restored.",
                 canUndo: false
             )
-        case .ignored(let urls):
+        case .kept(let urls):
             ignoreList.remove(urls)
             saveIgnoreList()
             await scan()
@@ -471,13 +523,13 @@ final class AppModel {
     }
 
     /// Hides the checked items from this and future scans.
-    func ignoreChecked(in category: CleanupCategory) {
+    func keepChecked(in category: CleanupCategory) {
         let items = checkedItems(in: category)
-        ignore(items)
+        keep(items)
         notice = Notice(message: "\(Self.count(items.count)) won't be suggested again.", canUndo: !items.isEmpty)
     }
 
-    private func ignore(_ items: [FileItem]) {
+    private func keep(_ items: [FileItem]) {
         let urls = items.map(\.url)
         guard !urls.isEmpty else { return }
         ignoreList.insert(urls)
@@ -486,7 +538,7 @@ final class AppModel {
             report = report.removing(Set(urls))
             checked.subtract(urls)
         }
-        lastAction = .ignored(urls)
+        lastAction = .kept(urls)
     }
 
     private func saveIgnoreList() {
@@ -498,8 +550,8 @@ final class AppModel {
         }
     }
 
-    /// Forgets every Ignore choice, so those items can be suggested again.
-    func showIgnoredItems() async {
+    /// Forgets every Keep choice, so those items can be suggested again.
+    func showKeptItems() async {
         ignoreList.removeAll()
         if demoHome == nil {
             try? FileManager.default.removeItem(at: AppPaths.ignoreList)
@@ -517,25 +569,20 @@ final class AppModel {
             libraryAccess = .connected
         }
         guard libraryAccess == .connected else { return }
-        let rows = CleanupCategory.allCases.filter { $0.section == .photos }
-        pendingCategories.formUnion(rows)
-        select(.libraryScreenshots)
-        await withTaskGroup(of: Void.self) { group in
-            for row in rows { group.addTask { await self.refresh(row) } }
-        }
-        pendingCategories.subtract(rows)
-        // Open on the row with the most in it.
-        if let biggest = rows.max(by: { size(of: $0) < size(of: $1) }), size(of: biggest) > 0 { select(biggest) }
+        select(.photoLibrary)
+        pendingCategories.insert(.photoLibrary)
+        await refresh(.photoLibrary)
+        pendingCategories.remove(.photoLibrary)
     }
 
     /// True for an item listed from the Photos library, which Photos removes rather than the Trash.
     func isInLibrary(_ url: URL) -> Bool {
         url.libraryAssetIdentifier != nil
-            || report.findings.contains { $0.category.section == .photos && $0.items.contains { $0.url == url } }
+            || report.findings.contains { $0.category == .photoLibrary && $0.items.contains { $0.url == url } }
     }
 
     private func splitByLibrary(_ items: [FileItem]) -> (library: [FileItem], files: [FileItem]) {
-        let library = Set(report.findings.filter { $0.category.section == .photos }.flatMap { $0.items.map(\.url) })
+        let library = Set(report.findings.filter { $0.category == .photoLibrary }.flatMap { $0.items.map(\.url) })
         let isLibrary = { (item: FileItem) in library.contains(item.url) || item.url.libraryAssetIdentifier != nil }
         return (items.filter(isLibrary), items.filter { !isLibrary($0) })
     }
@@ -549,6 +596,7 @@ final class AppModel {
         if let demoLibrary {
             // The demo's stand-in for Recently Deleted: a hidden folder in its library.
             let recentlyDeleted = demoLibrary.recentlyDeleted
+            quiet()
             removed = Set(await Task.detached { Trasher.moveToTrash(urls, trash: recentlyDeleted) }.value.trashed.map(\.original))
         } else {
             do {
@@ -612,9 +660,9 @@ final class AppModel {
         Set(report.findings.filter { $0.confidence == .review && !$0.category.deletesPermanently }.flatMap { $0.items.map(\.url) }).count
     }
 
-    /// Applies the decisions from the deck in one go. Kept items are ignored from now on.
+    /// Applies the decisions from the deck in one go. Kept items aren't suggested again.
     func applyReview(trash trashItems: [FileItem], keep keepItems: [FileItem]) async {
-        ignore(keepItems)
+        keep(keepItems)
         if trashItems.isEmpty {
             notice = Notice(message: "\(Self.count(keepItems.count)) won't be suggested again.", canUndo: !keepItems.isEmpty)
         } else if Preferences.deleteImmediately {

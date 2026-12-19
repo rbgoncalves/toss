@@ -54,13 +54,13 @@ All the ages and sizes can be changed in **Settings** (⌘,), along with the loo
 
 ### The Photos library
 
-Toss doesn't look in Photos until you click **Connect** under *Photos library* in the sidebar. It reads the library through Apple's PhotoKit, and never touches the library's files.
+Toss doesn't look in Photos until you click **Connect** on the *Photos library* row in the sidebar. Its page has three groups: It reads the library through Apple's PhotoKit, and never touches the library's files.
 
 | Group | What's in it |
 | --- | --- |
-| **Screenshots** | Screenshots in Photos older than a month |
-| **Similar shots** | Bursts and retakes, matched on your Mac with Apple's Vision. The best of each set stays |
-| **Large videos** | Videos over 200 MB, biggest first |
+| **Screenshots older than a month** | Screenshots in Photos older than a month |
+| **Similar shots** | Bursts and retakes, matched on your Mac with Apple's Vision. The sharpest of each set stays |
+| **Videos over 200 MB** | Biggest first |
 
 Favorites are never suggested. Removing goes through Photos, which asks you to confirm and keeps items in **Recently Deleted** for 30 days. With iCloud Photos, they're removed from your other devices too.
 
@@ -95,7 +95,7 @@ Toss also finds developer clutter, in four groups by what happens after you remo
 | **⌘A / ⇧⌘A** | Select all / none |
 | **⌘⌫** | Move the selection to the Trash |
 | **⌘Z** | Undo |
-| **⌘1 – ⌘8** | Jump to a group |
+| **⌘1 – ⌘9** | Jump to a group |
 
 ## Install
 

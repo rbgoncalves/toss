@@ -25,6 +25,8 @@ public enum SimilarPhotos {
         var group: URL
         /// A favorite is kept over a bigger lookalike.
         var isFavorite = false
+        /// How much fine detail the photo has. Measured only for photos in a burst.
+        var sharpness: Double = 0
     }
 
     static func copies(among photos: [URL], context: ScanContext) async -> [FileItem] {
@@ -32,22 +34,27 @@ public enum SimilarPhotos {
             let size = FS.fileSize(url)
             return Candidate(url: url, date: captureDate(url), pixels: pixels(url), size: size, group: url.deletingLastPathComponent())
         }
-        return await copies(among: candidates, context: context) { featurePrint($0.url) }
+        return await copies(among: candidates, context: context) { smallImage($0.url) }
     }
 
     /// The lookalikes to suggest, each pointing at the one that stays.
     static func copies(
         among candidates: [Candidate],
         context: ScanContext,
-        print: (Candidate) async -> VNFeaturePrintObservation?
+        image: (Candidate) async -> CGImage?
     ) async -> [FileItem] {
         var items: [FileItem] = []
         let byGroup = Dictionary(grouping: candidates.filter { $0.size >= minimumSize }, by: \.group)
 
         for (_, inGroup) in byGroup where inGroup.count > 1 {
             for burst in bursts(inGroup.sorted { $0.date < $1.date }) {
+                var burst = burst
                 var prints: [VNFeaturePrintObservation?] = []
-                for candidate in burst { prints.append(await print(candidate)) }
+                for index in burst.indices {
+                    let picture = await image(burst[index])
+                    prints.append(picture.flatMap(featurePrint))
+                    burst[index].sharpness = picture.map(sharpness) ?? 0
+                }
                 for set in similarSets(burst, prints: prints) {
                     let keeper = keeper(of: set, context: context)
                     for candidate in set where candidate.url != keeper.url {
@@ -102,12 +109,55 @@ public enum SimilarPhotos {
             .map { $0.map { burst[$0] } }
     }
 
-    /// The photo to keep: the one the person picked, then a favorite, then the most pixels, then the biggest file.
+    /// The photo to keep: the one the person picked, then a favorite, then the sharpest, then the most
+    /// pixels and the biggest file. Takes at least 70% as sharp as the sharpest count as equally sharp:
+    /// grain and framing move the measure that much between good takes; a missed focus halves it.
     static func keeper(of set: [Candidate], context: ScanContext) -> Candidate {
         if let preferred = set.first(where: { context.preferredKeepers.contains($0.url.standardizedFileURL) }) {
             return preferred
         }
-        return set.max { ($0.isFavorite ? 1 : 0, $0.pixels, $0.size) < ($1.isFavorite ? 1 : 0, $1.pixels, $1.size) }!
+        let favorites = set.filter(\.isFavorite)
+        let pool = favorites.isEmpty ? set : favorites
+        let sharpest = pool.map(\.sharpness).max() ?? 0
+        return pool.filter { $0.sharpness >= sharpest * 0.7 }.max { ($0.pixels, $0.size) < ($1.pixels, $1.size) }!
+    }
+
+    /// How much fine detail a picture has: the spread of its edges (the variance of the Laplacian),
+    /// in its sharpest part. A portrait with a soft background is judged by the face, not the background.
+    static func sharpness(_ image: CGImage) -> Double {
+        let width = image.width, height = image.height
+        guard width > 8, height > 8,
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return 0 }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let data = context.data else { return 0 }
+        let pixels = data.assumingMemoryBound(to: UInt8.self)
+
+        // A 4 × 4 grid of tiles; the sharpest tile speaks for the picture.
+        let tiles = 4
+        var best = 0.0
+        for tileY in 0..<tiles {
+            for tileX in 0..<tiles {
+                let x0 = max(1, tileX * width / tiles), x1 = min(width - 1, (tileX + 1) * width / tiles)
+                let y0 = max(1, tileY * height / tiles), y1 = min(height - 1, (tileY + 1) * height / tiles)
+                var sum = 0.0, squares = 0.0, count = 0.0
+                for y in y0..<y1 {
+                    for x in x0..<x1 {
+                        let i = y * width + x
+                        let laplacian = Double(pixels[i - 1]) + Double(pixels[i + 1]) + Double(pixels[i - width])
+                            + Double(pixels[i + width]) - 4 * Double(pixels[i])
+                        sum += laplacian
+                        squares += laplacian * laplacian
+                        count += 1
+                    }
+                }
+                guard count > 0 else { continue }
+                let mean = sum / count
+                best = max(best, squares / count - mean * mean)
+            }
+        }
+        return best
     }
 
     /// When the photo was taken, from its metadata, or else when the file was last changed.

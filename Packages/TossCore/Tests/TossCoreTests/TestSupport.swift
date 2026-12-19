@@ -84,7 +84,7 @@ extension Sandbox {
     /// A real JPEG of a simple scene with film grain. The same scene with another take is the
     /// same picture with the sun moved a little: what a burst looks like to Vision.
     @discardableResult
-    func photo(_ path: String, scene: Int, take: Int = 0, width: Int = 900, modified: Date) throws -> URL {
+    func photo(_ path: String, scene: Int, take: Int = 0, width: Int = 900, blur: Double = 1, modified: Date) throws -> URL {
         let url = root.appending(path: path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let height = width * 2 / 3
@@ -111,8 +111,20 @@ extension Sandbox {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             pixels[i] = UInt8(clamping: Int(pixels[i]) + Int(seed >> 61) - 4)
         }
+        var image = context.makeImage()!
+        if blur > 1 {
+            let w = Int(Double(width) / blur), h = Int(Double(height) / blur)
+            // Shrunk and blown back up: what a shaky hand or a missed focus looks like.
+            let small = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            small.interpolationQuality = .high
+            small.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            context.interpolationQuality = .high
+            context.draw(small.makeImage()!, in: CGRect(x: 0, y: 0, width: width, height: height))
+            image = context.makeImage()!
+        }
         let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil)!
-        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        CGImageDestinationAddImage(destination, image, nil)
         CGImageDestinationFinalize(destination)
         try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
         return url

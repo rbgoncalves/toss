@@ -12,23 +12,15 @@ struct SidebarView: View {
             summary
                 .padding(.horizontal, 18)
                 .padding(.top, 52)
-                .padding(.bottom, 14)
+                .padding(.bottom, 18)
 
-            ForEach(CleanupCategory.Section.allCases.filter { $0 != .trash }, id: \.self) { section in
-                Text(section.rawValue.uppercased())
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .tracking(0.6)
-                    .foregroundStyle(Theme.tertiary)
-                    .padding(.horizontal, 18)
-                    .padding(.top, 14)
-                    .padding(.bottom, 4)
-                // The Photos library is a row that asks first, until the person connects it.
-                if section == .photos && model.libraryAccess != .connected {
+            // One plain list: each row names itself, so no section headers.
+            ForEach(CleanupCategory.allCases.filter { $0 != .trash }) { category in
+                // The Photos library row asks first, until the person connects it.
+                if category == .photoLibrary && model.libraryAccess != .connected {
                     ConnectLibraryRow()
                 } else {
-                    ForEach(CleanupCategory.allCases.filter { $0.section == section }) { category in
-                        SidebarRow(category: category)
-                    }
+                    SidebarRow(category: category)
                 }
             }
 
@@ -83,18 +75,16 @@ struct SidebarView: View {
                     .foregroundStyle(.orange)
                     .help("Scanning a stand-in home folder: \(demoHome.path)")
             }
-            Button {
-                Task { await model.scan() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.clockwise")
-                        .symbolEffect(.rotate, options: .repeat(.continuous), isActive: model.isScanning && !reduceMotion)
-                    Text(model.isScanning ? "Scanning" : "Rescan")
-                }
+            // Toss rescans by itself when files change, so there's no button: only a quiet sign while it looks.
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Scanning")
             }
-            .buttonStyle(.toss(.plain))
-            .help("Scan again (⌘R)")
-            .disabled(model.isScanning)
+            .font(.system(size: 11))
+            .foregroundStyle(Theme.tertiary)
+            .opacity(model.isScanning ? 1 : 0)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.isScanning)
+            .accessibilityHidden(!model.isScanning)
         }
         .padding(14)
     }
@@ -175,15 +165,23 @@ private struct ConnectLibraryRow: View {
             }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: isDenied ? "lock" : "plus.circle")
+                Image(systemName: CleanupCategory.photoLibrary.systemImage)
                     .font(.system(size: 12.5))
                     .frame(width: 16)
                     .foregroundStyle(Theme.secondary)
-                Text(isDenied ? "Allow in Settings" : "Connect")
+                Text(CleanupCategory.photoLibrary.title)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.secondary)
                 Spacer(minLength: 6)
-                if isConnecting { ProgressView().controlSize(.mini) }
+                if isConnecting {
+                    ProgressView().controlSize(.mini)
+                } else if isDenied {
+                    Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+                } else {
+                    Text("Connect")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                }
             }
             .padding(.horizontal, 10)
             .frame(height: 30)

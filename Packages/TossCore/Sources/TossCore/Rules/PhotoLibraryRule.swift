@@ -3,23 +3,17 @@ import Foundation
 /// Clutter in the Photos library: old screenshots, lookalike shots, and large videos.
 /// Favorites are never suggested. Nothing runs until the person connects the library.
 public struct PhotoLibraryRule: Rule {
-    public let category: CleanupCategory
+    public let category = CleanupCategory.photoLibrary
 
-    /// One rule per sidebar row: `.libraryScreenshots`, `.librarySimilar` or `.libraryVideos`.
-    public init(_ category: CleanupCategory) {
-        precondition(category.section == .photos)
-        self.category = category
-    }
-
-    /// Said under each group: where things go, and that iCloud follows.
-    static let whereItGoes = "Removed items go to Recently Deleted in Photos, and from every device that uses iCloud Photos."
+    public init() {}
 
     public func run(in context: ScanContext) async throws -> [Finding] {
         guard let library = context.photoLibrary else { return [] }
         let assets = try await library.assets()
+        return await screenshots(assets, library, context) + similar(assets, library, context) + videos(assets, library, context)
+    }
 
-        switch category {
-        case .libraryScreenshots:
+    private func screenshots(_ assets: [LibraryAsset], _ library: any PhotoLibrary, _ context: ScanContext) async -> [Finding] {
             let old = assets.filter {
                 $0.kind == .screenshot && !$0.isFavorite && context.now.timeIntervalSince($0.created) > context.staleDownloadAfter
             }
@@ -31,11 +25,12 @@ public struct PhotoLibraryRule: Rule {
             return finding(
                 id: "library.screenshots",
                 title: "Screenshots older than \(Describe.period(context.staleDownloadAfter))",
-                reason: "Most screenshots are only needed for a moment. \(Self.whereItGoes)",
+                reason: "Most screenshots are only needed for a moment.",
                 items: items.sorted { $0.size > $1.size }
             )
+    }
 
-        case .librarySimilar:
+    private func similar(_ assets: [LibraryAsset], _ library: any PhotoLibrary, _ context: ScanContext) async -> [Finding] {
             var names: [URL: String] = [:]
             var candidates: [SimilarPhotos.Candidate] = []
             for asset in assets where asset.kind == .photo {
@@ -48,7 +43,6 @@ public struct PhotoLibraryRule: Rule {
             let byURL = Dictionary(assets.map { ($0.url, $0) }, uniquingKeysWith: { a, _ in a })
             var items = await SimilarPhotos.copies(among: candidates, context: context) { candidate in
                 await byURL[candidate.url].asyncMap { await library.image(of: $0, maxPixelSize: SimilarPhotos.printSize) }
-                    .flatMap(SimilarPhotos.featurePrint)
             }
             // A favorite always stays, even when it isn't the one picked to keep.
             items.removeAll { byURL[$0.url]?.isFavorite == true }
@@ -66,11 +60,12 @@ public struct PhotoLibraryRule: Rule {
             return finding(
                 id: "library.similar",
                 title: "Similar shots",
-                reason: "Shots that look nearly the same, taken minutes apart. The best of each set stays. \(Self.whereItGoes)",
+                reason: "Shots that look nearly the same, taken minutes apart. The sharpest of each set stays.",
                 items: items.sorted { $0.size > $1.size }
             )
+    }
 
-        case .libraryVideos:
+    private func videos(_ assets: [LibraryAsset], _ library: any PhotoLibrary, _ context: ScanContext) async -> [Finding] {
             var items: [FileItem] = []
             for asset in assets where asset.kind == .video && !asset.isFavorite {
                 let file = await library.file(of: asset)
@@ -80,13 +75,9 @@ public struct PhotoLibraryRule: Rule {
             return finding(
                 id: "library.videos",
                 title: "Videos over \(context.largeFileThreshold.formatted(.byteCount(style: .file)))",
-                reason: "Videos take the most space in a library. Keep the ones that matter. \(Self.whereItGoes)",
+                reason: "Videos take the most space in a library. Keep the ones that matter.",
                 items: items.sorted { $0.size > $1.size }
             )
-
-        default:
-            return []
-        }
     }
 
     private func finding(id: String, title: String, reason: String, items: [FileItem]) -> [Finding] {

@@ -59,6 +59,17 @@ struct SimilarPhotoTests {
         #expect(similar.confidence == .review)
     }
 
+    @Test func keepsTheSharpestTakeOverABiggerBlurryOne() async throws {
+        let sandbox = try Sandbox()
+        let shot = Date.now.addingTimeInterval(-90 * 86_400)
+        try sandbox.photo("Pictures/IMG_1.jpg", scene: 0, take: 1, width: 2000, blur: 3.2, modified: shot)
+        try sandbox.photo("Pictures/IMG_2.jpg", scene: 0, take: 1, width: 1800, modified: shot.addingTimeInterval(2))
+
+        let similar = try #require(try await DuplicateRule().run(in: sandbox.context()).finding("duplicates.similar"))
+        #expect(similar.items.map(\.name) == ["IMG_1.jpg"])
+        #expect(similar.items[0].keptCopy?.lastPathComponent == "IMG_2.jpg")
+    }
+
     @Test func ignoresLookalikesTakenHoursApart() async throws {
         let sandbox = try Sandbox()
         let shot = Date.now.addingTimeInterval(-90 * 86_400)

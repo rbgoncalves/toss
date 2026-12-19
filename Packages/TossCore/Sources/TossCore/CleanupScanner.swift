@@ -71,7 +71,7 @@ public struct CleanupScanner: Sendable {
         [
             ScreenshotRule(), ImageRule(), LargeFileRule(), DuplicateRule(),
             InstallerRule(), ArchiveRule(), AppRule(), DevCacheRule(),
-            PhotoLibraryRule(.libraryScreenshots), PhotoLibraryRule(.librarySimilar), PhotoLibraryRule(.libraryVideos),
+            PhotoLibraryRule(),
             TrashRule(),
         ]
     }

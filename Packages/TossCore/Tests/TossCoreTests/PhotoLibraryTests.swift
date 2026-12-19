@@ -22,7 +22,7 @@ private func asset(_ id: String, _ kind: LibraryAsset.Kind, daysAgo: Double, fav
 struct PhotoLibraryTests {
     @Test func looksOnlyOnceConnected() async throws {
         let sandbox = try Sandbox()
-        #expect(try await PhotoLibraryRule(.libraryScreenshots).run(in: sandbox.context()).isEmpty)
+        #expect(try await PhotoLibraryRule().run(in: sandbox.context()).isEmpty)
     }
 
     @Test func suggestsOldScreenshotsButNotFavorites() async throws {
@@ -34,7 +34,7 @@ struct PhotoLibraryTests {
             (asset("A/L0/004", .photo, daysAgo: 90), "IMG_0004.HEIC", 5_000),
         ])
 
-        let screenshots = try await PhotoLibraryRule(.libraryScreenshots).run(in: context)
+        let screenshots = try await PhotoLibraryRule().run(in: context).filter { $0.id == "library.screenshots" }
         #expect(screenshots.flatMap(\.items).map(\.name) == ["IMG_0001.PNG"])
         #expect(screenshots[0].items[0].url.libraryAssetIdentifier == "A/L0/001")
         #expect(screenshots[0].confidence == .review)
@@ -50,7 +50,7 @@ struct PhotoLibraryTests {
             (asset("v4", .video, daysAgo: 10, favorite: true), "Wedding.MOV", 90_000),
         ])
 
-        let videos = try await PhotoLibraryRule(.libraryVideos).run(in: context)
+        let videos = try await PhotoLibraryRule().run(in: context).filter { $0.id == "library.videos" }
         #expect(videos.flatMap(\.items).map(\.name) == ["Bigger.MOV", "Big.MOV"])
     }
 
@@ -64,7 +64,7 @@ struct PhotoLibraryTests {
         var context = try sandbox.context()
         context.photoLibrary = FolderPhotoLibrary(folder: sandbox.root.appending(path: "Library"))
 
-        let similar = try await PhotoLibraryRule(.librarySimilar).run(in: context)
+        let similar = try await PhotoLibraryRule().run(in: context).filter { $0.id == "library.similar" }
         // Across folders: a library has no folders that matter. Screenshots aren't compared.
         #expect(similar.flatMap(\.items).map(\.name) == ["IMG_1.jpg"])
         #expect(similar[0].items[0].detail == "Looks like IMG_2.jpg")
