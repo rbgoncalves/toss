@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 @testable import TossCore
 
 /// A throwaway folder tree that looks like a home folder.
@@ -75,5 +77,53 @@ extension Sandbox {
             .write(to: app.appending(path: "Contents/Info.plist"))
         if appStore { try file("Applications/\(name).app/Contents/_MASReceipt/receipt") }
         return app
+    }
+}
+
+extension Sandbox {
+    /// A real JPEG of a simple scene with film grain. The same scene with another take is the
+    /// same picture with the sun moved a little: what a burst looks like to Vision.
+    @discardableResult
+    func photo(_ path: String, scene: Int, take: Int = 0, width: Int = 900, modified: Date) throws -> URL {
+        let url = root.appending(path: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let height = width * 2 / 3
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        let scenes: [(sky: CGColor, sun: CGColor, land: CGColor, sunX: CGFloat)] = [
+            (CGColor(red: 0.2, green: 0.5, blue: 0.9, alpha: 1), .white, CGColor(red: 0.2, green: 0.45, blue: 0.2, alpha: 1), 0.3),
+            (CGColor(red: 0.95, green: 0.55, blue: 0.3, alpha: 1), CGColor(red: 1, green: 0.9, blue: 0.5, alpha: 1), CGColor(red: 0.1, green: 0.1, blue: 0.2, alpha: 1), 0.7),
+        ]
+        let s = scenes[scene % scenes.count]
+        context.setFillColor(s.sky)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let sun = CGFloat(height) * 0.25
+        let x = CGFloat(width) * (s.sunX + CGFloat(take) * 0.015)
+        context.setFillColor(s.sun)
+        context.fillEllipse(in: CGRect(x: x - sun / 2, y: CGFloat(height) * 0.5, width: sun, height: sun))
+        context.setFillColor(s.land)
+        context.fill(CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height) * 0.4))
+        var seed = UInt64(scene * 31 + take + 7)
+        let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
+        for i in 0..<(context.bytesPerRow * height) where i % 4 != 3 {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            pixels[i] = UInt8(clamping: Int(pixels[i]) + Int(seed >> 61) - 4)
+        }
+        let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        CGImageDestinationFinalize(destination)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        return url
+    }
+
+    /// A Finder backup folder with the Info.plist Finder writes.
+    func deviceBackup(_ id: String, device: String, lastBackup: Date) throws {
+        let folder = try folder("Library/Application Support/MobileSync/Backup/\(id)")
+        try file("Library/Application Support/MobileSync/Backup/\(id)/Manifest.db", bytes: 8_000)
+        let info: [String: Any] = ["Device Name": device, "Last Backup Date": lastBackup]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: folder.appending(path: "Info.plist"))
     }
 }

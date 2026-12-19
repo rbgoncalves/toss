@@ -10,7 +10,8 @@ public struct InstallerRule: Rule {
     public func run(in context: ScanContext) async throws -> [Finding] {
         let installers = try FS.childrenIfExists(of: context.downloads)
             .filter { Self.extensions.contains($0.pathExtension.lowercased()) }
-        guard !installers.isEmpty else { return [] }
+        let macOS = Self.macOSInstallers(in: context)
+        guard !installers.isEmpty || !macOS.isEmpty else { return [] }
 
         let apps = InstalledApps(folders: context.applicationFolders)
         var installed: [FileItem] = []
@@ -26,6 +27,14 @@ public struct InstallerRule: Rule {
         }
 
         return [
+            Finding(
+                id: "installers.macOS",
+                category: category,
+                title: "macOS installers",
+                reason: "For a macOS you already have or have moved past. The App Store has it if you ever need it again.",
+                confidence: .safe,
+                items: macOS
+            ),
             Finding(
                 id: "installers.installed",
                 category: category,
@@ -43,6 +52,32 @@ public struct InstallerRule: Rule {
                 items: notInstalled
             ),
         ].filter { !$0.items.isEmpty }
+    }
+
+    /// macOS names and their version numbers, for "Install macOS Ventura.app" and the like.
+    static let macOSVersions: [String: Int] = [
+        "yosemite": 10, "el capitan": 10, "sierra": 10, "high sierra": 10, "mojave": 10, "catalina": 10,
+        "big sur": 11, "monterey": 12, "ventura": 13, "sonoma": 14, "sequoia": 15, "tahoe": 26,
+    ]
+
+    /// "Install macOS …" apps for the running version or an older one. A newer one is kept: it's an upgrade waiting.
+    static func macOSInstallers(in context: ScanContext) -> [FileItem] {
+        AppRule.appBundles(in: context.applicationFolders).compactMap { app in
+            let name = app.deletingPathExtension().lastPathComponent
+            guard name.lowercased().hasPrefix("install macos ") || name.lowercased().hasPrefix("install os x ") else { return nil }
+            let release = name.lowercased()
+                .replacingOccurrences(of: "install macos ", with: "")
+                .replacingOccurrences(of: "install os x ", with: "")
+            guard let version = macOSVersions[release], version <= context.systemMajorVersion else { return nil }
+            let same = version == context.systemMajorVersion
+            return FileItem(
+                url: app,
+                size: FS.allocatedSize(of: app),
+                detail: same ? "The macOS this Mac runs" : "Older than the macOS this Mac runs",
+                title: name
+            )
+        }
+        .sorted { $0.size > $1.size }
     }
 
     static func usage(of url: URL, now: Date) -> String {

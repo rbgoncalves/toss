@@ -53,6 +53,31 @@ blob "Downloads/Slack-4.41.105-macOS.dmg" 3072
 blob "Downloads/Install Docker.dmg" 4096
 blob "Downloads/SomeTool-2.1.pkg" 1024
 
+# An old macOS installer (this Mac runs something newer), an iPhone backup nobody updated
+# in years, and attachments Mail saved when they were opened.
+installer="Applications/Install macOS Ventura.app"
+mkdir -p "$installer/Contents/SharedSupport"
+cat > "$installer/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.apple.InstallAssistant.macOSVentura</string>
+<key>CFBundleName</key><string>Install macOS Ventura</string>
+</dict></plist>
+PLIST
+blob "$installer/Contents/SharedSupport/SharedSupport.dmg" 12288
+backup="Library/Application Support/MobileSync/Backup/00008101-001A2B3C4D5E"
+blob "$backup/Manifest.db" 22528
+cat > "$backup/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Device Name</key><string>Old iPhone</string>
+<key>Last Backup Date</key><date>2023-04-01T10:00:00Z</date>
+</dict></plist>
+PLIST
+mail="Library/Containers/com.apple.mail/Data/Library/Mail Downloads"
+document "$mail/6F2A0C1E/Lease agreement.pdf" "Lease agreement" 300
+document "$mail/B81D44F0/IMG_5521.jpg" "IMG_5521" 400
+
 # Apps nobody opened in years: a real Info.plist, a made-up binary, an old date.
 # Pass "appstore" to add the receipt the App Store leaves behind.
 app() {
@@ -81,14 +106,22 @@ blob "Downloads/old-report.tar.gz" 900 && old "Downloads/old-report.tar.gz"
 # Screenshots and a screen recording on the Desktop
 for i in $(seq 1 12); do
   file="Desktop/Screenshot 2024-01-$(printf %02d $i) at 10.$(printf %02d $i).00.png"
-  document "$file" "shot-$i" 300 && old "$file"
+  # Dated like its name, one a day, as real screenshots would be.
+  document "$file" "shot-$i" 300 && touch -t "202401$(printf %02d $i)10$(printf %02d $i)" "$file"
 done
 document "Desktop/Screenshot 2026-12-18 at 09.30.00.png" "shot-recent" 300   # recent: left alone
 video "Desktop/Screen Recording 2024-02-01 at 09.00.00.mov" 6 "Screen Recording" && old "Desktop/Screen Recording 2024-02-01 at 09.00.00.mov"
 
-# Loose photos in Downloads and on the Desktop
+# Loose photos in Downloads and on the Desktop, saved hours apart (so they aren't a burst)
+hour=10
 for name in Downloads/meme.jpg Downloads/IMG_2041.jpg Downloads/IMG_2042.jpg Downloads/wallpaper-final.jpg Desktop/inspiration.png; do
-  document "$name" "$(basename "$name")" 400 && old "$name"
+  document "$name" "$(basename "$name")" 400 && touch -t "${OLD:0:8}${hour}00" "$name"
+  hour=$((hour + 1))
+done
+
+# A burst: three takes of one shot, seconds apart. Toss keeps one and suggests the others.
+for take in 0 1 2; do
+  document "Pictures/Trip/IMG_031$take.jpg" "lake#$take" 400 && touch -t "${OLD:0:8}1500.0$take" "Pictures/Trip/IMG_031$take.jpg"
 done
 
 # Large files nobody opened in a while (use -TossLargeFileMB 20)

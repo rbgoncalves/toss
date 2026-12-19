@@ -4,6 +4,9 @@
 // duplicate finder to look at them. The same label always draws the same picture.
 //
 //   swift Scripts/make-demo-file.swift <out.heic|out.jpg|out.png|out.pdf> [label]
+//
+// A label like "beach#2" draws a near-copy of "beach": the same scene a moment later,
+// like the next shot of a burst.
 
 import AppKit
 import CoreGraphics
@@ -18,7 +21,9 @@ guard arguments.count >= 2 else {
 let out = URL(filePath: arguments[1])
 let label = arguments.count > 2 ? arguments[2] : out.deletingPathExtension().lastPathComponent
 // The same label always draws the same picture, so copies made from one file stay identical.
-var seed = UInt64(truncatingIfNeeded: label.utf8.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1) })
+let scene = String(label.split(separator: "#").first ?? Substring(label))
+let take = Int(label.split(separator: "#").dropFirst().first ?? "") ?? 0
+var seed = UInt64(truncatingIfNeeded: scene.utf8.reduce(5381) { ($0 << 5) &+ $0 &+ Int($1) })
 func random() -> UInt8 {
     seed = seed &* 6364136223846793005 &+ 1442695040888963407
     return UInt8(truncatingIfNeeded: seed >> 56)
@@ -50,7 +55,8 @@ func photo(width: Int, height: Int) -> CGImage {
     let gradient = CGGradient(colorsSpace: nil, colors: [rgb(palette.sky), rgb(palette.horizon)] as CFArray, locations: [0, 1])!
     context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: height), end: CGPoint(x: 0, y: height / 2), options: [.drawsAfterEndLocation])
     let sun = CGFloat(height) * 0.22
-    let sunX = CGFloat(width) * (0.25 + CGFloat(random()) / 255 * 0.5)
+    // Each take of a burst moves the sun a little, as if the camera moved.
+    let sunX = CGFloat(width) * (0.25 + CGFloat(random()) / 255 * 0.5 + CGFloat(take) * 0.015)
     context.setFillColor(rgb(palette.sun))
     context.fillEllipse(in: CGRect(x: sunX - sun / 2, y: CGFloat(height) * 0.48, width: sun, height: sun))
     // Rolling hills along the horizon.
@@ -67,6 +73,8 @@ func photo(width: Int, height: Int) -> CGImage {
     context.closePath()
     context.fillPath()
 
+    // Fresh grain for each take, so takes are similar but never identical files.
+    seed &+= UInt64(take) &* 0x9E3779B97F4A7C15
     let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
     for i in 0..<(context.bytesPerRow * height) where i % 4 != 3 {
         let grain = Int(random() % 48) - 24

@@ -1,7 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// Files with byte-for-byte identical contents. One copy is always kept and never listed.
+/// Copies: files with byte-for-byte identical contents, photos that look nearly the same,
+/// and attachments Mail saved when they were opened. One of each is always kept and never listed.
 public struct DuplicateRule: Rule {
     public let category = CleanupCategory.duplicates
     /// Small files aren't worth the hashing time or the decision.
@@ -34,15 +35,53 @@ public struct DuplicateRule: Rule {
             }
         }
 
-        guard !copies.isEmpty else { return [] }
-        return [Finding(
-            id: "duplicates.exact",
-            category: category,
-            title: "Exact copies",
-            reason: "Identical contents. The copy outside Downloads, or the oldest one, stays.",
-            confidence: .safe,
-            items: copies.sorted { $0.size > $1.size }
-        )]
+        let listed = Set(copies.map(\.url))
+        let photos = files.filter { MediaKind(url: $0) == .image && !listed.contains($0) }
+        let similar = SimilarPhotos.copies(among: photos, context: context)
+
+        return [
+            Finding(
+                id: "duplicates.exact",
+                category: category,
+                title: "Exact copies",
+                reason: "Identical contents. The copy outside Downloads, or the oldest one, stays.",
+                confidence: .safe,
+                items: copies.sorted { $0.size > $1.size }
+            ),
+            Finding(
+                id: "duplicates.similar",
+                category: category,
+                title: "Similar photos",
+                reason: "Shots that look nearly the same, taken minutes apart. The largest of each set stays.",
+                confidence: .review,
+                items: similar
+            ),
+            Finding(
+                id: "duplicates.mail",
+                category: category,
+                title: "Attachments Mail saved",
+                reason: "Copies Mail made when you opened attachments. The originals stay in your email.",
+                confidence: .safe,
+                items: Self.mailDownloads(in: context)
+            ),
+        ].filter { !$0.items.isEmpty }
+    }
+
+    /// Everything in Mail Downloads. It needs Full Disk Access; without it there's simply nothing to list.
+    static func mailDownloads(in context: ScanContext) -> [FileItem] {
+        let folders = (try? FS.childrenIfExists(of: context.mailDownloads)) ?? []
+        return folders.flatMap { folder -> [URL] in
+            FS.isDirectory(folder) && !FS.isPackage(folder) ? ((try? FS.children(of: folder)) ?? []) : [folder]
+        }
+        .filter { !$0.lastPathComponent.hasPrefix(".") }
+        .map { url in
+            FileItem(
+                url: url,
+                size: FS.allocatedSize(of: url),
+                detail: FS.firstSeen(url).map { "Opened from Mail \(Describe.relative($0, to: context.now))" } ?? "Opened from Mail"
+            )
+        }
+        .sorted { $0.size > $1.size }
     }
 
     /// "Same as Invoice.pdf in Documents"

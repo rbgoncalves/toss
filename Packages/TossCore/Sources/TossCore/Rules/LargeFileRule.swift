@@ -23,15 +23,45 @@ public struct LargeFileRule: Rule {
         }
 
         // One list, biggest first: splitting by kind made lots of one-file groups.
-        guard !items.isEmpty else { return [] }
-        return [Finding(
-            id: "largeFiles.unused",
-            category: category,
-            title: "Not opened in \(Describe.period(context.inactiveAfter))",
-            reason: "Big files you haven't used in a while. Biggest first.",
-            confidence: .review,
-            items: items.sorted { $0.size > $1.size }
-        )]
+        return [
+            Finding(
+                id: "largeFiles.unused",
+                category: category,
+                title: "Not opened in \(Describe.period(context.inactiveAfter))",
+                reason: "Big files you haven't used in a while. Biggest first.",
+                confidence: .review,
+                items: items.sorted { $0.size > $1.size }
+            ),
+            Finding(
+                id: "largeFiles.deviceBackups",
+                category: category,
+                title: "iPhone and iPad backups",
+                reason: "Local backups made by Finder. Not needed if the device backs up to iCloud, or if it's gone.",
+                confidence: .review,
+                items: Self.deviceBackups(in: context)
+            ),
+        ].filter { !$0.items.isEmpty }
+    }
+
+    /// Finder backups not updated in a while. A recent one may be the only backup, so it's left alone.
+    /// The folder needs Full Disk Access; without it there's simply nothing to list.
+    static func deviceBackups(in context: ScanContext) -> [FileItem] {
+        let backups = (try? FS.childrenIfExists(of: context.deviceBackups)) ?? []
+        return backups.compactMap { backup in
+            guard FS.isDirectory(backup) else { return nil }
+            let info = (try? Data(contentsOf: backup.appending(path: "Info.plist")))
+                .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] } ?? [:]
+            guard let last = info["Last Backup Date"] as? Date ?? FS.modificationDate(backup),
+                  context.now.timeIntervalSince(last) > context.inactiveAfter else { return nil }
+            let device = info["Device Name"] as? String ?? info["Display Name"] as? String
+            return FileItem(
+                url: backup,
+                size: FS.allocatedSize(of: backup),
+                detail: "Last backed up \(Describe.relative(last, to: context.now))",
+                title: device.map { "\($0) backup" } ?? "Device backup"
+            )
+        }
+        .sorted { $0.size > $1.size }
     }
 
     /// Installers and archives at the top of Downloads already have their own groups.

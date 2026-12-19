@@ -43,9 +43,9 @@ Redundant or rebuildable things are tagged **Safe**. Everything else is **worth 
 | --- | --- |
 | **Screenshots** | Screenshots older than a month, screen recordings older than a week |
 | **Images** | Photos and images left in Downloads or on the Desktop |
-| **Large files** | Files over 200 MB you haven't opened in 3 months, biggest first |
-| **Duplicates** | Exact copies (Safe). One copy always stays, and you can choose which |
-| **Installers** | `.dmg` and `.pkg` files for apps you already have (Safe), and ones for apps you never installed |
+| **Large files** | Files over 200 MB you haven't opened in 3 months, biggest first, and iPhone and iPad backups Finder hasn't updated in 3 months |
+| **Duplicates** | Exact copies (Safe), attachments Mail saved when you opened them (Safe), and similar photos: bursts and retakes, matched on your Mac with Apple's Vision. One of each always stays, and you can choose which |
+| **Installers** | `.dmg` and `.pkg` files for apps you already have (Safe), ones for apps you never installed, and macOS installers for the version you run or older (Safe) |
 | **Archives** | Archives you already extracted (Safe), and ones you never opened |
 | **Apps** | Apps you haven't opened in 6 months, biggest first. Only the app goes; its settings stay, so reinstalling picks up where you left off. Apple's apps and apps that are open are never listed |
 | **Trash** | What's already in the Trash, shown only when it isn't empty |

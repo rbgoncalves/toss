@@ -28,6 +28,18 @@ public struct ScanContext: Sendable {
     public var unusedAppAfter: TimeInterval = 180 * 86_400
     /// Apps never suggested, such as Toss itself.
     public var protectedBundleIdentifiers: Set<String> = []
+    /// The macOS major version running, e.g. 15. Installers for it or older are no longer needed.
+    public var systemMajorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+
+    /// Where Finder keeps local iPhone and iPad backups.
+    public var deviceBackups: URL {
+        home.appending(path: "Library/Application Support/MobileSync/Backup", directoryHint: .isDirectory)
+    }
+
+    /// Where Mail puts a copy of each attachment you open. The original stays in the message.
+    public var mailDownloads: URL {
+        home.appending(path: "Library/Containers/com.apple.mail/Data/Library/Mail Downloads", directoryHint: .isDirectory)
+    }
 
     public init(
         home: URL,
