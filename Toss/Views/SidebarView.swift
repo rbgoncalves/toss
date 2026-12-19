@@ -22,8 +22,13 @@ struct SidebarView: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 14)
                     .padding(.bottom, 4)
-                ForEach(CleanupCategory.allCases.filter { $0.section == section }) { category in
-                    SidebarRow(category: category)
+                // The Photos library is a row that asks first, until the person connects it.
+                if section == .photos && model.libraryAccess != .connected {
+                    ConnectLibraryRow()
+                } else {
+                    ForEach(CleanupCategory.allCases.filter { $0.section == section }) { category in
+                        SidebarRow(category: category)
+                    }
                 }
             }
 
@@ -101,8 +106,10 @@ private struct SidebarRow: View {
     @State private var isHovered = false
 
     private var isSelected: Bool { model.selectedCategory == category }
-    private var shortcut: KeyEquivalent {
-        KeyEquivalent(Character(String((CleanupCategory.allCases.firstIndex(of: category) ?? 0) + 1)))
+    /// ⌘1 to ⌘9 for the first nine rows.
+    private var shortcut: KeyEquivalent? {
+        let number = (CleanupCategory.allCases.firstIndex(of: category) ?? 9) + 1
+        return number <= 9 ? KeyEquivalent(Character(String(number))) : nil
     }
 
     var body: some View {
@@ -126,7 +133,7 @@ private struct SidebarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .keyboardShortcut(shortcut, modifiers: .command)
+        .keyboardShortcut(shortcut.map { KeyboardShortcut($0, modifiers: .command) })
         .onHover { isHovered = $0 }
         .padding(.horizontal, 8)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -150,8 +157,55 @@ private struct SidebarRow: View {
     }
 }
 
+/// Stands in for the Photos library rows until the person lets Toss look.
+private struct ConnectLibraryRow: View {
+    @Environment(AppModel.self) private var model
+    @State private var isHovered = false
+    @State private var isConnecting = false
+
+    private var isDenied: Bool { model.libraryAccess == .denied }
+
+    var body: some View {
+        Button {
+            if isDenied { return PrivacySettings.openPhotos() }
+            isConnecting = true
+            Task {
+                await model.connectPhotoLibrary()
+                isConnecting = false
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: isDenied ? "lock" : "plus.circle")
+                    .font(.system(size: 12.5))
+                    .frame(width: 16)
+                    .foregroundStyle(Theme.secondary)
+                Text(isDenied ? "Allow in Settings" : "Connect")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.secondary)
+                Spacer(minLength: 6)
+                if isConnecting { ProgressView().controlSize(.mini) }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(isHovered ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isConnecting)
+        .onHover { isHovered = $0 }
+        .padding(.horizontal, 8)
+        .help(isDenied
+            ? "Toss isn't allowed to look in Photos. Turn it on in Privacy & Security › Photos."
+            : "Look for old screenshots, similar shots and large videos. Nothing leaves your Mac, and Photos confirms before anything is removed.")
+    }
+}
+
 enum PrivacySettings {
     static func openFullDiskAccess() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+    }
+
+    static func openPhotos() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos")!)
     }
 }

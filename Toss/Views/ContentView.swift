@@ -30,7 +30,7 @@ struct ContentView: View {
         .foregroundStyle(Theme.text)
         .background {
             // Space previews the item the arrow keys are on, or the one under the pointer, like in Finder.
-            Button("Quick Look") { model.previewURL = model.previewURL == nil ? model.quickLookTarget : nil }
+            Button("Quick Look") { model.preview(model.previewURL == nil ? model.quickLookTarget : nil) }
                 .keyboardShortcut(.space, modifiers: [])
                 .hidden()
         }

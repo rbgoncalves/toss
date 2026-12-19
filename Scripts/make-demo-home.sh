@@ -124,6 +124,21 @@ for take in 0 1 2; do
   document "Pictures/Trip/IMG_031$take.jpg" "lake#$take" 400 && touch -t "${OLD:0:8}1500.0$take" "Pictures/Trip/IMG_031$take.jpg"
 done
 
+# A stand-in Photos library. Toss only looks after "Connect" in the sidebar, and in the demo
+# removed items go to a hidden "Recently Deleted" folder inside it.
+library="Pictures/Photos Library.photoslibrary/originals"
+for i in 1 2 3 4; do
+  file="$library/$i/Screenshot 2024-03-0$i at 18.0$i.00.png"
+  document "$file" "shot-$((i + 20))" 300 && touch -t "2024030${i}180${i}" "$file"
+done
+document "$library/5/Screenshot 2026-12-18 at 09.30.00.png" "shot-recent" 300   # recent: left alone
+for take in 0 1 2 3; do
+  document "$library/6/IMG_120$take.jpg" "beach#$take" 400 && touch -t "${OLDER:0:8}1200.0$take" "$library/6/IMG_120$take.jpg"
+done
+document "$library/7/IMG_1300 favorite.jpg" "beach#4" 400 && touch -t "${OLDER:0:8}1200.10" "$library/7/IMG_1300 favorite.jpg"
+video "$library/8/IMG_1402.mov" 38 "Birthday" && old "$library/8/IMG_1402.mov"
+video "$library/9/IMG_1418.mov" 24 "Concert" && old "$library/9/IMG_1418.mov"
+
 # Large files nobody opened in a while (use -TossLargeFileMB 20)
 video "Movies/Old Export.mov" 46 && old "Movies/Old Export.mov"
 blob "Documents/Backups/VM Snapshot.dmg" 31000 && touch -t "$OLDER" "Documents/Backups/VM Snapshot.dmg"

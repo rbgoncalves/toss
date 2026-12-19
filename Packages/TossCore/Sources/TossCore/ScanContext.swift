@@ -30,6 +30,8 @@ public struct ScanContext: Sendable {
     public var protectedBundleIdentifiers: Set<String> = []
     /// The macOS major version running, e.g. 15. Installers for it or older are no longer needed.
     public var systemMajorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    /// The Photos library, once the person connected it. Nil until then: Toss doesn't look.
+    public var photoLibrary: (any PhotoLibrary)?
 
     /// Where Finder keeps local iPhone and iPad backups.
     public var deviceBackups: URL {

@@ -52,6 +52,18 @@ Redundant or rebuildable things are tagged **Safe**. Everything else is **worth 
 
 All the ages and sizes can be changed in **Settings** (⌘,), along with the look: light, dark, or matching macOS.
 
+### The Photos library
+
+Toss doesn't look in Photos until you click **Connect** under *Photos library* in the sidebar. It reads the library through Apple's PhotoKit, and never touches the library's files.
+
+| Group | What's in it |
+| --- | --- |
+| **Screenshots** | Screenshots in Photos older than a month |
+| **Similar shots** | Bursts and retakes, matched on your Mac with Apple's Vision. The best of each set stays |
+| **Large videos** | Videos over 200 MB, biggest first |
+
+Favorites are never suggested. Removing goes through Photos, which asks you to confirm and keeps items in **Recently Deleted** for 30 days. With iCloud Photos, they're removed from your other devices too.
+
 ### For developers too
 
 Toss also finds developer clutter, in four groups by what happens after you remove it:
@@ -131,7 +143,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 ## Roadmap
 
 - **On-device help for unclear files**, opt-in, with Apple's Foundation Models: "receipt", "meme", "boarding pass from 2023". Nothing leaves the Mac.
-- The Photos library, through PhotoKit, so deletions land in Recently Deleted
 - A signed, notarized release
 
 ## License

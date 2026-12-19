@@ -23,7 +23,13 @@ final class AppModel {
         case ignored([URL])
     }
 
+    /// Whether Toss may look in the Photos library. It only asks when the person clicks Connect.
+    enum LibraryAccess: Equatable {
+        case notConnected, connected, denied
+    }
+
     private(set) var phase: Phase = .idle
+    private(set) var libraryAccess: LibraryAccess = .notConnected
     private(set) var report = ScanReport.empty
     /// Categories whose rule hasn't reported yet in the running scan.
     private(set) var pendingCategories: Set<CleanupCategory> = []
@@ -65,9 +71,18 @@ final class AppModel {
 
     private var home: URL { demoHome ?? URL.homeDirectory }
 
+    /// In demo mode the Photos library is a folder of pictures in the demo home.
+    private var demoLibrary: FolderPhotoLibrary? {
+        demoHome.map { FolderPhotoLibrary(folder: $0.appending(path: "Pictures/Photos Library.photoslibrary", directoryHint: .isDirectory)) }
+    }
+
     init() {
         Preferences.registerDefaults()
         ignoreList = demoHome == nil ? IgnoreList.load(from: AppPaths.ignoreList) : IgnoreList()
+        // Access given before is remembered by macOS. The demo starts unconnected, to show the flow.
+        if demoHome == nil {
+            libraryAccess = PhotoKitLibrary.isAuthorized ? .connected : PhotoKitLibrary.isDenied ? .denied : .notConnected
+        }
     }
 
     var isScanning: Bool { phase == .scanning }
@@ -88,14 +103,10 @@ final class AppModel {
     }
 
     /// What can go without much thought: redundant or rebuildable. The Trash isn't counted.
-    var safeSize: Int64 {
-        report.findings.filter { $0.confidence == .safe && $0.category != .trash }.flatMap(\.items).totalSize
-    }
+    var safeSize: Int64 { report.freeableSize.safe }
 
     /// Probably clutter, but worth a look first. The Trash isn't counted.
-    var reviewSize: Int64 {
-        report.findings.filter { $0.confidence == .review && $0.category != .trash }.flatMap(\.items).totalSize
-    }
+    var reviewSize: Int64 { report.freeableSize.review }
 
     func isPending(_ category: CleanupCategory) -> Bool {
         pendingCategories.contains(category)
@@ -112,8 +123,9 @@ final class AppModel {
         focusedURL = nil
     }
 
-    /// "~/Downloads", relative to the home folder being scanned.
+    /// "~/Downloads", relative to the home folder being scanned, or "Photos library".
     func folder(of url: URL) -> String {
+        if isInLibrary(url) { return "Photos library" }
         let folder = url.deletingLastPathComponent().standardizedFileURL.path
         let homePath = home.standardizedFileURL.path
         return folder.hasPrefix(homePath) ? "~" + folder.dropFirst(homePath.count) : folder
@@ -176,6 +188,9 @@ final class AppModel {
         context.inactiveAfter = TimeInterval(max(Preferences.inactiveDays, 1)) * 86_400
         context.largeFileThreshold = Int64(max(Preferences.largeFileMB, 1)) * 1_000_000
         context.preferredKeepers = preferredKeepers
+        if libraryAccess == .connected {
+            context.photoLibrary = demoLibrary ?? PhotoKitLibrary()
+        }
         // Never suggest Toss itself, or an app that's open right now.
         context.protectedBundleIdentifiers = Set(
             ([Bundle.main.bundleIdentifier] + NSWorkspace.shared.runningApplications.map(\.bundleIdentifier)).compactMap { $0 }
@@ -323,14 +338,15 @@ final class AppModel {
         else { return }
         preferredKeepers.remove(oldKeeper.standardizedFileURL)
         preferredKeepers.insert(item.url.standardizedFileURL)
+        let detail = item.detail?.hasPrefix("Looks like") == true ? SimilarPhotos.detail(keeper:) : DuplicateRule.detail(keeper:)
 
         var items = report.findings[index].items
         for i in items.indices where items[i].keptCopy == oldKeeper {
             if items[i].url == item.url {
-                items[i] = FileItem(url: oldKeeper, size: item.size, detail: DuplicateRule.detail(keeper: item.url), keptCopy: item.url)
+                items[i] = FileItem(url: oldKeeper, size: item.size, detail: detail(item.url), keptCopy: item.url)
             } else {
                 items[i].keptCopy = item.url
-                items[i].detail = DuplicateRule.detail(keeper: item.url)
+                items[i].detail = detail(item.url)
             }
         }
         Motion.animate { report.findings[index].items = items }
@@ -343,7 +359,8 @@ final class AppModel {
 
     /// True when the selected items would be deleted for good rather than moved to the Trash.
     func deletesPermanently(in category: CleanupCategory) -> Bool {
-        category.deletesPermanently || Preferences.deleteImmediately
+        // Photos keeps removed items in Recently Deleted, whatever the setting.
+        category.section != .photos && (category.deletesPermanently || Preferences.deleteImmediately)
     }
 
     func moveCheckedToTrash(in category: CleanupCategory) async {
@@ -352,12 +369,18 @@ final class AppModel {
 
     func trash(_ items: [FileItem]) async {
         guard !items.isEmpty else { return }
-        let urls = items.map(\.url)
+        let (fromLibrary, files) = splitByLibrary(items)
+        let libraryMessage = await removeFromLibrary(fromLibrary)
+        guard !files.isEmpty else {
+            if let libraryMessage { notice = Notice(message: libraryMessage, canUndo: false) }
+            return
+        }
+        let urls = files.map(\.url)
 
         let trashFolder = trashFolder
         let result = await Task.detached { Trasher.moveToTrash(urls, trash: trashFolder) }.value
         let moved = Set(result.trashed.map(\.original))
-        let movedSize = items.filter { moved.contains($0.url) }.totalSize
+        let movedSize = files.filter { moved.contains($0.url) }.totalSize
         Motion.animate {
             report = report.removing(moved)
             checked.subtract(moved)
@@ -369,7 +392,7 @@ final class AppModel {
             logger.error("Could not trash \(failure.url.path, privacy: .private): \(failure.message)")
             message += " \(Self.count(result.failures.count)) couldn't be moved."
         }
-        notice = Notice(message: message, canUndo: !moved.isEmpty)
+        notice = Notice(message: [libraryMessage, message].compactMap { $0 }.joined(separator: " "), canUndo: !moved.isEmpty)
         await refresh(.trash)
     }
 
@@ -386,8 +409,12 @@ final class AppModel {
     }
 
     /// Deletes for good the items the person just confirmed.
-    func delete(_ items: [FileItem]) async {
+    func delete(_ allItems: [FileItem]) async {
         pendingDeletion = []
+        // Photos items are never deleted for good by Toss: they go to Recently Deleted.
+        let (fromLibrary, items) = splitByLibrary(allItems)
+        let libraryMessage = await removeFromLibrary(fromLibrary)
+        if items.isEmpty, let libraryMessage { notice = Notice(message: libraryMessage, canUndo: false) }
         // Outside the Trash, only when the person chose "Delete immediately" in Settings.
         guard !items.isEmpty, Preferences.deleteImmediately || items.allSatisfy({ isInTrash($0.url) }) else { return }
         let urls = items.map(\.url)
@@ -407,7 +434,8 @@ final class AppModel {
 
         let freed = items.filter { deleted.contains($0.url) }.totalSize
         if demoHome == nil { Preferences.freedBytes += freed }
-        var message = "Deleted \(Self.count(deleted.count)) and freed \(freed.formatted(.byteCount(style: .file)))."
+        var message = [libraryMessage, "Deleted \(Self.count(deleted.count)) and freed \(freed.formatted(.byteCount(style: .file)))."]
+            .compactMap { $0 }.joined(separator: " ")
         if let failure = failures.first {
             logger.error("Could not delete \(failure.url.path, privacy: .private): \(failure.message)")
             message += " \(Self.count(failures.count)) couldn't be deleted."
@@ -479,6 +507,79 @@ final class AppModel {
         await scan()
     }
 
+    // MARK: Photos library
+
+    /// Asks macOS for access the first time, then looks in the library.
+    func connectPhotoLibrary() async {
+        if demoHome == nil {
+            libraryAccess = await PhotoKitLibrary.requestAccess() ? .connected : .denied
+        } else {
+            libraryAccess = .connected
+        }
+        guard libraryAccess == .connected else { return }
+        let rows = CleanupCategory.allCases.filter { $0.section == .photos }
+        pendingCategories.formUnion(rows)
+        select(.libraryScreenshots)
+        await withTaskGroup(of: Void.self) { group in
+            for row in rows { group.addTask { await self.refresh(row) } }
+        }
+        pendingCategories.subtract(rows)
+        // Open on the row with the most in it.
+        if let biggest = rows.max(by: { size(of: $0) < size(of: $1) }), size(of: biggest) > 0 { select(biggest) }
+    }
+
+    /// True for an item listed from the Photos library, which Photos removes rather than the Trash.
+    func isInLibrary(_ url: URL) -> Bool {
+        url.libraryAssetIdentifier != nil
+            || report.findings.contains { $0.category.section == .photos && $0.items.contains { $0.url == url } }
+    }
+
+    private func splitByLibrary(_ items: [FileItem]) -> (library: [FileItem], files: [FileItem]) {
+        let library = Set(report.findings.filter { $0.category.section == .photos }.flatMap { $0.items.map(\.url) })
+        let isLibrary = { (item: FileItem) in library.contains(item.url) || item.url.libraryAssetIdentifier != nil }
+        return (items.filter(isLibrary), items.filter { !isLibrary($0) })
+    }
+
+    /// Moves items to Recently Deleted in Photos, after Photos' own confirmation.
+    /// Returns what to tell the person, or nil when nothing was removed (or there was nothing to remove).
+    private func removeFromLibrary(_ items: [FileItem]) async -> String? {
+        guard !items.isEmpty else { return nil }
+        let urls = items.map(\.url)
+        var removed: Set<URL> = []
+        if let demoLibrary {
+            // The demo's stand-in for Recently Deleted: a hidden folder in its library.
+            let recentlyDeleted = demoLibrary.recentlyDeleted
+            removed = Set(await Task.detached { Trasher.moveToTrash(urls, trash: recentlyDeleted) }.value.trashed.map(\.original))
+        } else {
+            do {
+                try await PhotoKitLibrary.delete(urls)
+                removed = Set(urls)
+            } catch {
+                // Most often the person chose Don't Delete in Photos' confirmation.
+                logger.info("Photos didn't remove \(urls.count) items: \(error.localizedDescription)")
+            }
+        }
+        guard !removed.isEmpty else { return nil }
+        Motion.animate {
+            report = report.removing(removed)
+            checked.subtract(removed)
+        }
+        return "Moved \(Self.count(removed.count)) to Recently Deleted in Photos. It keeps them for 30 days."
+    }
+
+    // MARK: Quick Look
+
+    /// Opens Quick Look on an item, or closes it with nil. Photos items are fetched from Photos first.
+    func preview(_ url: URL?) {
+        Task { previewURL = await Self.previewable(url) }
+    }
+
+    /// A file Quick Look can open for this item.
+    static func previewable(_ url: URL?) async -> URL? {
+        guard let url else { return nil }
+        return url.libraryAssetIdentifier == nil ? url : await PhotoKitLibrary.previewFile(for: url)
+    }
+
     // MARK: Keep or toss
 
     /// One category in the order it's listed, or everything worth a look across categories, biggest first.
@@ -491,6 +592,10 @@ final class AppModel {
             return report.findings
                 .filter { $0.confidence == .review && !$0.category.deletesPermanently }
                 .flatMap(DeckItem.all)
+                // A file listed in two groups gets one card, from the first group.
+                .reduce(into: [DeckItem]()) { cards, card in
+                    if !cards.contains(where: { $0.id == card.id }) { cards.append(card) }
+                }
                 .sorted { $0.item.size > $1.item.size }
         }
     }
@@ -504,7 +609,7 @@ final class AppModel {
 
     /// How many items the everything deck would show.
     var worthALookCount: Int {
-        report.findings.filter { $0.confidence == .review && !$0.category.deletesPermanently }.reduce(0) { $0 + $1.items.count }
+        Set(report.findings.filter { $0.confidence == .review && !$0.category.deletesPermanently }.flatMap { $0.items.map(\.url) }).count
     }
 
     /// Applies the decisions from the deck in one go. Kept items are ignored from now on.

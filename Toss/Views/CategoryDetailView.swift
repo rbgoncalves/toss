@@ -273,7 +273,7 @@ private struct ItemRow: View {
             model.hover(item.url, hovering)
         }
         // A double-click is two clicks, which select and deselect, so the selection is left as it was.
-        .simultaneousGesture(TapGesture(count: 2).onEnded { model.previewURL = item.url })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.preview(item.url) })
         .contextMenu { ItemMenu(item: item, finding: finding) }
         .help(item.url.path)
         .accessibilityLabel(item.name)
@@ -338,7 +338,7 @@ private struct ThumbnailTile: View {
             model.hover(item.url, hovering)
         }
         // A double-click is two clicks, which select and deselect, so the selection is left as it was.
-        .simultaneousGesture(TapGesture(count: 2).onEnded { model.previewURL = item.url })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.preview(item.url) })
         .contextMenu { ItemMenu(item: item, finding: finding) }
         .help([item.detail, model.folder(of: item.url)].compactMap { $0 }.joined(separator: " · "))
         .accessibilityLabel(item.name)
@@ -352,12 +352,17 @@ private struct ItemMenu: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button("Quick Look") { model.previewURL = item.url }
-        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+        let inLibrary = model.isInLibrary(item.url)
+        Button("Quick Look") { model.preview(item.url) }
+        if !inLibrary {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+        }
         if let kept = item.keptCopy {
             Divider()
             Button("Keep This Copy Instead") { model.keepThisCopy(item, in: finding) }
-            Button("Show Kept Copy in Finder") { NSWorkspace.shared.activateFileViewerSelecting([kept]) }
+            if !inLibrary {
+                Button("Show Kept Copy in Finder") { NSWorkspace.shared.activateFileViewerSelecting([kept]) }
+            }
         }
     }
 }

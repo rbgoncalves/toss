@@ -1,6 +1,7 @@
 import AppKit
 import QuickLookThumbnailing
 import SwiftUI
+import TossCore
 
 /// A Quick Look thumbnail of a file, falling back to its Finder icon.
 /// A cached thumbnail shows at once. Otherwise the space stays empty while it loads and the result
@@ -59,6 +60,14 @@ final class ThumbnailCache {
     func image(for url: URL, size: CGFloat, scale: CGFloat) async -> NSImage? {
         let key = key(url, size, scale)
         if let cached = cache.object(forKey: key) { return cached }
+
+        // An item in the Photos library: Photos makes the picture, from what's on this Mac or iCloud.
+        if url.libraryAssetIdentifier != nil {
+            guard let cgImage = await PhotoKitLibrary.image(at: url, maxPixelSize: Int(size * scale), downloading: true) else { return nil }
+            let image = NSImage(cgImage: cgImage, size: NSSize(width: CGFloat(cgImage.width) / scale, height: CGFloat(cgImage.height) / scale))
+            cache.setObject(image, forKey: key)
+            return image
+        }
 
         let request = QLThumbnailGenerator.Request(
             fileAt: url,

@@ -48,7 +48,7 @@ struct SelectionBar: View {
                     Button {
                         Task { await model.moveCheckedToTrash(in: category) }
                     } label: {
-                        HStack(spacing: 6) { Text("Move to Trash"); Kbd(keys: "⌘⌫", dark: true) }
+                        HStack(spacing: 6) { Text(category.section == .photos ? "Remove from Photos" : "Move to Trash"); Kbd(keys: "⌘⌫", dark: true) }
                     }
                     .buttonStyle(.toss(.primary))
                     .keyboardShortcut(.delete, modifiers: .command)

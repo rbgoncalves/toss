@@ -37,7 +37,7 @@ public struct DuplicateRule: Rule {
 
         let listed = Set(copies.map(\.url))
         let photos = files.filter { MediaKind(url: $0) == .image && !listed.contains($0) }
-        let similar = SimilarPhotos.copies(among: photos, context: context)
+        let similar = await SimilarPhotos.copies(among: photos, context: context)
 
         return [
             Finding(

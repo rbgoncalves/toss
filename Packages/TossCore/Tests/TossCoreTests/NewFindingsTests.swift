@@ -68,3 +68,19 @@ struct SimilarPhotoTests {
         #expect(try await DuplicateRule().run(in: sandbox.context()).finding("duplicates.similar") == nil)
     }
 }
+
+struct FreeableSizeTests {
+    @Test func countsAFileInTwoGroupsOnce() {
+        let photo = FileItem(url: URL(filePath: "/tmp/IMG_1.jpg"), size: 100)
+        let other = FileItem(url: URL(filePath: "/tmp/IMG_2.jpg"), size: 40)
+        let cache = FileItem(url: URL(filePath: "/tmp/cache"), size: 7)
+        let report = ScanReport(findings: [
+            Finding(id: "images.downloads", category: .images, title: "", reason: "", confidence: .review, items: [photo, other]),
+            Finding(id: "duplicates.exact", category: .duplicates, title: "", reason: "", confidence: .safe, items: [photo]),
+            Finding(id: "trash.items", category: .trash, title: "", reason: "", confidence: .safe, items: [cache]),
+        ], issues: [])
+
+        #expect(report.freeableSize.safe == 100) // safe as a duplicate, so not also worth a look
+        #expect(report.freeableSize.review == 40)
+    }
+}

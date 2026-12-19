@@ -31,6 +31,20 @@ public struct ScanReport: Sendable {
         findings.flatMap(\.items).totalSize
     }
 
+    /// Space that could be freed, split into safe and worth a look, with each file counted once:
+    /// a photo can be both an old image and a duplicate. A file that's safe anywhere counts as safe.
+    /// The Trash isn't counted.
+    public var freeableSize: (safe: Int64, review: Int64) {
+        var safe: [URL: Int64] = [:], review: [URL: Int64] = [:]
+        for finding in findings where finding.category != .trash {
+            for item in finding.items {
+                if finding.confidence == .safe { safe[item.url] = item.size } else { review[item.url] = item.size }
+            }
+        }
+        let reviewOnly = review.filter { safe[$0.key] == nil }
+        return (safe.values.reduce(0, +), reviewOnly.values.reduce(0, +))
+    }
+
     /// The report without these items, e.g. after they were moved to the Trash.
     public func removing(_ urls: Set<URL>) -> ScanReport {
         var copy = self
@@ -56,7 +70,9 @@ public struct CleanupScanner: Sendable {
     public static var defaultRules: [any Rule] {
         [
             ScreenshotRule(), ImageRule(), LargeFileRule(), DuplicateRule(),
-            InstallerRule(), ArchiveRule(), AppRule(), DevCacheRule(), TrashRule(),
+            InstallerRule(), ArchiveRule(), AppRule(), DevCacheRule(),
+            PhotoLibraryRule(.libraryScreenshots), PhotoLibraryRule(.librarySimilar), PhotoLibraryRule(.libraryVideos),
+            TrashRule(),
         ]
     }
 

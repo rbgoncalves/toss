@@ -85,7 +85,8 @@ enum FS {
                 let name = child.lastPathComponent
                 guard !name.hasPrefix("."), !isSymbolicLink(child) else { continue }
                 if isDirectory(child) {
-                    guard depth < maxDepth, !isPackage(child), !walkSkippedFolders.contains(name),
+                    // A Photos library is read through Photos, never as files.
+                    guard depth < maxDepth, !isPackage(child), !walkSkippedFolders.contains(name), child.pathExtension != "photoslibrary",
                           let grandchildren = try? Self.children(of: child)
                     else { continue }
                     walk(child, depth: depth + 1, children: grandchildren)

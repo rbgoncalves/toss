@@ -20,6 +20,12 @@ struct ReviewDeckView: View {
 
     @Environment(AppModel.self) private var model
     @AppStorage(Preferences.Key.deleteImmediately) private var deleteImmediately = false
+    /// Photos items go to Recently Deleted whatever the setting, so a Photos deck never deletes for good.
+    private var deletes: Bool { deleteImmediately && !isLibraryDeck }
+    private var isLibraryDeck: Bool {
+        if case .category(let category) = scope { return category.section == .photos }
+        return false
+    }
     @Environment(\.dismiss) private var dismiss
 
     enum Decision {
@@ -119,7 +125,7 @@ struct ReviewDeckView: View {
                 if !items(.trash).isEmpty {
                     Text("\(items(.trash).totalSize.formatted(.byteCount(style: .file))) to toss")
                         .font(Theme.mono(12.5))
-                        .foregroundStyle(deleteImmediately ? Theme.danger : Theme.accent)
+                        .foregroundStyle(deletes ? Theme.danger : Theme.accent)
                         .contentTransition(.numericText())
                 }
             }
@@ -167,7 +173,7 @@ struct ReviewDeckView: View {
             }
 
             HStack(spacing: 14) {
-                hint("←", deleteImmediately ? "delete" : "trash"); hint("→", "keep"); hint("↓", "skip")
+                hint("←", isLibraryDeck ? "remove" : deletes ? "delete" : "trash"); hint("→", "keep"); hint("↓", "skip")
                 hint("space", player == nil ? "preview" : "play"); hint("⌫", "undo")
             }
         }
@@ -199,7 +205,8 @@ struct ReviewDeckView: View {
 
         return VStack(spacing: 16) {
             Text(trashing.isEmpty ? "Nothing to remove"
-                : deleteImmediately ? "Delete \(AppModel.count(trashing.count)) permanently?"
+                : isLibraryDeck ? "Remove \(AppModel.count(trashing.count)) from Photos?"
+                : deletes ? "Delete \(AppModel.count(trashing.count)) permanently?"
                 : "Move \(AppModel.count(trashing.count)) to the Trash?")
                 .font(.title2.weight(.semibold))
             Text(summaryDetail(trashing: trashing, keeping: keeping))
@@ -211,10 +218,10 @@ struct ReviewDeckView: View {
             HStack(spacing: 12) {
                 Button("Back") { goBack() }
                     .buttonStyle(.toss)
-                Button(trashing.isEmpty ? "Done" : deleteImmediately ? "Delete Permanently" : "Move to Trash") {
+                Button(trashing.isEmpty ? "Done" : isLibraryDeck ? "Remove from Photos" : deletes ? "Delete Permanently" : "Move to Trash") {
                     apply(trash: trashing, keep: keeping)
                 }
-                .buttonStyle(.toss(deleteImmediately && !trashing.isEmpty ? .danger : .primary))
+                .buttonStyle(.toss(deletes && !trashing.isEmpty ? .danger : .primary))
                     .keyboardShortcut(.defaultAction)
             }
             .disabled(isApplying)
@@ -296,8 +303,10 @@ struct ReviewDeckView: View {
 
     private func summaryDetail(trashing: [FileItem], keeping: [FileItem]) -> String {
         var lines: [String] = []
-        if !trashing.isEmpty {
-            lines.append(deleteImmediately
+        if !trashing.isEmpty && isLibraryDeck {
+            lines.append("Photos asks to confirm, then keeps them in Recently Deleted for 30 days.")
+        } else if !trashing.isEmpty {
+            lines.append(deletes
                 ? "This frees \(trashing.totalSize.formatted(.byteCount(style: .file))). You can't undo this."
                 : "\(trashing.totalSize.formatted(.byteCount(style: .file))) to free once you empty the Trash. You can undo this.")
         }
@@ -360,7 +369,8 @@ struct ReviewDeckView: View {
     }
 
     private func togglePreview() {
-        previewURL = previewURL == nil ? current?.url : nil
+        let url = previewURL == nil ? current?.url : nil
+        Task { previewURL = await AppModel.previewable(url) }
     }
 
     private func apply(trash: [FileItem], keep: [FileItem]) {
