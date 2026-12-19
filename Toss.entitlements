@@ -5,5 +5,10 @@
 	<!-- With the hardened runtime, asking for the Photos library needs this. -->
 	<key>com.apple.security.personal-information.photos-library</key>
 	<true/>
+	<!-- An ad hoc signed app with the hardened runtime may only load libraries from its own team, and
+	     ad hoc signatures have none, so Sparkle.framework wouldn't load. Remove once releases are
+	     signed with a Developer ID: then the app and the framework share a team. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
 </dict>
 </plist>

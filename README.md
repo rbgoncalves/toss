@@ -81,7 +81,7 @@ Toss also finds developer clutter, in four groups by what happens after you remo
 
 - **Trash first.** Files go to the Trash and **⌘Z** puts them back. Deleting right away is an opt-in setting, always confirmed and shown in red.
 - **Nothing selected for you.** You choose what goes.
-- **Nothing leaves your Mac.** No network requests of its own, no analytics, no account. (Photos may download a picture from iCloud so Toss can preview it.)
+- **Nothing leaves your Mac.** No analytics, no account. The only request Toss makes is checking GitHub for a new version, and only if you allow it when it asks. (Photos may also download a picture from iCloud so Toss can preview it.)
 - **Always current.** Toss watches the folders it looks in and rescans by itself when something changes.
 
 ## Fast with a keyboard
@@ -107,6 +107,8 @@ Toss needs macOS 15 or later.
 Get `Toss-0.1.0.zip` from [Releases](https://github.com/rbgoncalves/toss/releases), unzip it and move **Toss** to Applications.
 
 This early release isn't notarized by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway** next to Toss. That's only needed once.
+
+From 0.1.1, Toss updates itself through [Sparkle](https://sparkle-project.org): it offers new versions as they come out, or use **Toss › Check for Updates…**.
 
 ### Build from source
 

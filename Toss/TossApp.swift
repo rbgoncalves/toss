@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct TossApp: App {
     @State private var model = AppModel()
+    @State private var updater = Updater()
     @AppStorage(Preferences.Key.appearance) private var appearance = Preferences.Appearance.system
 
     var body: some Scene {
@@ -16,7 +17,7 @@ struct TossApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)
         .defaultSize(width: 1060, height: 700)
-        .commands { TossCommands(model: model) }
+        .commands { TossCommands(model: model, updater: updater) }
 
         Settings {
             SettingsView()
@@ -27,10 +28,15 @@ struct TossApp: App {
 
 struct TossCommands: Commands {
     let model: AppModel
+    let updater: Updater
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Toss") { AboutPanel.show() }
+            if updater.isAvailable {
+                Button("Check for Updates…") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheck)
+            }
         }
         CommandGroup(after: .newItem) {
             Button("Scan Again") {

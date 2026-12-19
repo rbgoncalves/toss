@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		5F0000000000000000000010 /* TossCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5F0000000000000000000011 /* TossCore */; };
+		5F0000000000000000000020 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5F0000000000000000000021 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +30,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5F0000000000000000000010 /* TossCore in Frameworks */,
+				5F0000000000000000000020 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -81,6 +83,7 @@
 			name = Toss;
 			packageProductDependencies = (
 				5F0000000000000000000011 /* TossCore */,
+				5F0000000000000000000021 /* Sparkle */,
 			);
 			productName = Toss;
 			productReference = 5F0000000000000000000002 /* Toss.app */;
@@ -112,6 +115,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				5F0000000000000000000012 /* XCLocalSwiftPackageReference "Packages/TossCore" */,
+				5F0000000000000000000022 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5F0000000000000000000005 /* Products */;
@@ -205,6 +209,8 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Toss-Info.plist";
+				SPARKLE_PUBLIC_KEY = "";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "Toss looks for old screenshots, images and duplicates on your Desktop.";
 				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Toss looks for large files you no longer use and for duplicates in Documents.";
@@ -236,6 +242,8 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Toss-Info.plist";
+				SPARKLE_PUBLIC_KEY = "";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "Toss looks for old screenshots, images and duplicates on your Desktop.";
 				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Toss looks for large files you no longer use and for duplicates in Documents.";
@@ -284,10 +292,26 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		5F0000000000000000000022 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.11.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		5F0000000000000000000011 /* TossCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TossCore;
+		};
+		5F0000000000000000000021 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5F0000000000000000000022 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

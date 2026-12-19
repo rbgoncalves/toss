@@ -1,7 +1,11 @@
 name: Release
 
-# Push a tag like v0.1.0 to build Toss.app and attach it to a draft release.
-# The draft is published by hand, after a look.
+# Push a tag like v0.1.1 to build Toss.app and attach it to a draft release, with a signed
+# appcast.xml for Sparkle. The draft is published by hand, after a look; once it's the latest
+# release, installed copies of Toss find it at releases/latest/download/appcast.xml.
+#
+# Needs, in the repo's settings: the variable SPARKLE_PUBLIC_KEY and the secret SPARKLE_PRIVATE_KEY
+# (both from Sparkle's generate_keys). Without them the release still builds, with no updates.
 on:
   push:
     tags: ['v*']
@@ -21,18 +25,49 @@ jobs:
         run: swift test --package-path Packages/TossCore
       - name: Build Toss.app (Apple silicon and Intel)
         # Signed ad hoc ("-"): no developer account needed. Not notarized yet.
+        # The version comes from the tag; the build number, which Sparkle compares, from the run number.
         run: >
           xcodebuild -project Toss.xcodeproj -scheme Toss -configuration Release
           -destination 'generic/platform=macOS' -derivedDataPath build
-          CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
+          CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+          MARKETING_VERSION="${GITHUB_REF_NAME#v}" CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+          SPARKLE_PUBLIC_KEY="${{ vars.SPARKLE_PUBLIC_KEY }}" build
       - name: Package
         run: |
           version="${GITHUB_REF_NAME#v}"
           ditto -c -k --keepParent build/Build/Products/Release/Toss.app "Toss-$version.zip"
           shasum -a 256 "Toss-$version.zip" > SHA256SUMS.txt
+      - name: Sign the update feed
+        # Sparkle installs an update only if it's signed with the private key that matches the app's public key.
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            echo "::warning::No SPARKLE_PRIVATE_KEY secret: this release has no update feed."
+            exit 0
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          signature=$(echo "$SPARKLE_PRIVATE_KEY" | build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - "Toss-$version.zip")
+          cat > appcast.xml <<FEED
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>Toss</title>
+              <item>
+                <title>Toss $version</title>
+                <pubDate>$(date -R)</pubDate>
+                <sparkle:version>${{ github.run_number }}</sparkle:version>
+                <sparkle:shortVersionString>$version</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+                <sparkle:releaseNotesLink>https://github.com/${{ github.repository }}/releases/tag/$GITHUB_REF_NAME</sparkle:releaseNotesLink>
+                <enclosure url="https://github.com/${{ github.repository }}/releases/download/$GITHUB_REF_NAME/Toss-$version.zip" $signature type="application/octet-stream"/>
+              </item>
+            </channel>
+          </rss>
+          FEED
       - name: Create a draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" Toss-*.zip SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" Toss-*.zip SHA256SUMS.txt $(ls appcast.xml 2>/dev/null)
           --draft --generate-notes --title "Toss ${GITHUB_REF_NAME#v}"

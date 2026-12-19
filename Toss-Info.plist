@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged with the keys Xcode generates. Only what Sparkle, the updater, needs. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/rbgoncalves/toss/releases/latest/download/appcast.xml</string>
+	<!-- Updates must be signed with the matching private key, which only the release workflow has. -->
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_KEY)</string>
+</dict>
+</plist>
