@@ -8,9 +8,15 @@ import UniformTypeIdentifiers
 /// Nothing happens to any file until the summary at the end is confirmed.
 /// It covers one category, or everything worth a look, with each card saying where it was found.
 struct ReviewDeckView: View {
-    let scope: ReviewScope
-    let cards: [DeckItem]
+    /// Both change in place when the deck goes on to the next group, so the sheet stays put.
+    @State private var scope: ReviewScope
+    @State private var cards: [DeckItem]
     private var items: [FileItem] { cards.map(\.item) }
+
+    init(scope: ReviewScope, cards: [DeckItem]) {
+        _scope = State(initialValue: scope)
+        _cards = State(initialValue: cards)
+    }
 
     @Environment(AppModel.self) private var model
     @AppStorage(Preferences.Key.deleteImmediately) private var deleteImmediately = false
@@ -30,6 +36,7 @@ struct ReviewDeckView: View {
     /// Plays the current card when it's a video or audio file.
     @State private var player: AVPlayer?
     @FocusState private var isFocused: Bool
+    @Environment(\.displayScale) private var displayScale
 
     private static let swipeDistance: CGFloat = 120
 
@@ -47,6 +54,14 @@ struct ReviewDeckView: View {
 
     private var isEverything: Bool { scope == .everything }
 
+    /// Names the group, so going on to the next one reads as a new deck.
+    private var title: String {
+        switch scope {
+        case .everything: "Everything worth a look"
+        case .category(let category): category.title
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -59,6 +74,9 @@ struct ReviewDeckView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A new group slides in from the right, like the next card.
+            .id(scope)
+            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
         }
         .frame(minWidth: 560, idealWidth: 620, minHeight: 540, idealHeight: 660)
         .background(Theme.background)
@@ -81,6 +99,7 @@ struct ReviewDeckView: View {
         .onChange(of: current?.url, initial: true) { _, url in
             player?.pause()
             player = url.flatMap { Self.isPlayable($0) ? AVPlayer(url: $0) : nil }
+            prefetchNext()
         }
         .onDisappear { player?.pause() }
     }
@@ -91,8 +110,9 @@ struct ReviewDeckView: View {
                 .keyboardShortcut(.cancelAction)
             Spacer()
             HStack(spacing: 10) {
-                Text(isEverything ? "Keep or toss everything" : "Keep or toss")
+                Text(title)
                     .font(.system(size: 12.5, weight: .medium))
+                    .contentTransition(.opacity)
                 Text("\(min(decisions.count + 1, items.count)) / \(items.count)")
                     .font(Theme.mono(12.5))
                     .foregroundStyle(Theme.secondary)
@@ -203,7 +223,7 @@ struct ReviewDeckView: View {
             if let next {
                 // Going on applies these decisions first, like the button above.
                 Button {
-                    apply(trash: trashing, keep: keeping, then: next)
+                    goOn(to: next, trash: trashing, keep: keeping)
                 } label: {
                     HStack(spacing: 5) {
                         Text("Next: \(next.title) · \(AppModel.count(model.deckItems(for: .category(next)).count))")
@@ -343,20 +363,42 @@ struct ReviewDeckView: View {
         previewURL = previewURL == nil ? current?.url : nil
     }
 
-    private func apply(trash: [FileItem], keep: [FileItem], then next: CleanupCategory? = nil) {
+    private func apply(trash: [FileItem], keep: [FileItem]) {
+        isApplying = true
+        Task {
+            await model.applyReview(trash: trash, keep: keep)
+            dismiss()
+        }
+    }
+
+    /// Applies these decisions, then deals the next group's cards in this same sheet.
+    private func goOn(to next: CleanupCategory, trash: [FileItem], keep: [FileItem]) {
         isApplying = true
         Task {
             if !trash.isEmpty || !keep.isEmpty {
                 await model.applyReview(trash: trash, keep: keep)
             }
-            if let next {
-                // A new scope swaps the sheet to a fresh deck for that group.
-                model.select(next)
-                model.review = .category(next)
-            } else {
-                dismiss()
+            let nextCards = model.deckItems(for: .category(next))
+            guard !nextCards.isEmpty else { return dismiss() }
+            model.select(next)
+            Motion.animate(.snappy(duration: 0.35)) {
+                scope = .category(next)
+                cards = nextCards
+                decisions = []
+                showsSummary = false
+                dragOffset = .zero
             }
+            isApplying = false
+            isFocused = true
         }
+    }
+
+    /// Loads the next card's picture while this one is up, so it's ready when it slides in.
+    private func prefetchNext() {
+        let index = decisions.count + 1
+        guard index < cards.count else { return }
+        let url = cards[index].item.url, scale = displayScale
+        Task { _ = await ThumbnailCache.shared.image(for: url, size: 360, scale: scale) }
     }
 }
 
