@@ -102,13 +102,23 @@ Toss also finds developer clutter, in four groups by what happens after you remo
 
 Toss needs macOS 15 or later.
 
+### With one command
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rbgoncalves/toss/main/install.sh | bash
+```
+
+It downloads the latest release, checks it against its published checksum, puts **Toss** in Applications and opens it. [Read the script](install.sh) first if you like: it's short.
+
 ### Download
 
-Get `Toss-0.1.0.zip` from [Releases](https://github.com/rbgoncalves/toss/releases), unzip it and move **Toss** to Applications.
+Get the latest `Toss-<version>.zip` from [Releases](https://github.com/rbgoncalves/toss/releases), unzip it and move **Toss** to Applications.
 
-This early release isn't notarized by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway** next to Toss. That's only needed once.
+This early release isn't notarized by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway** next to Toss. That's only needed once. (The command above avoids this step.)
 
-From 0.1.1, Toss updates itself through [Sparkle](https://sparkle-project.org): it offers new versions as they come out, or use **Toss › Check for Updates…**.
+### Updates
+
+Toss updates itself through [Sparkle](https://sparkle-project.org): it offers new versions as they come out, or use **Toss › Check for Updates…**.
 
 ### Build from source
 
