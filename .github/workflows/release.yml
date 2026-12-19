@@ -1,0 +1,38 @@
+name: Release
+
+# Push a tag like v0.1.0 to build Toss.app and attach it to a draft release.
+# The draft is published by hand, after a look.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Test TossCore
+        run: swift test --package-path Packages/TossCore
+      - name: Build Toss.app (Apple silicon and Intel)
+        # Signed ad hoc ("-"): no developer account needed. Not notarized yet.
+        run: >
+          xcodebuild -project Toss.xcodeproj -scheme Toss -configuration Release
+          -destination 'generic/platform=macOS' -derivedDataPath build
+          CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          ditto -c -k --keepParent build/Build/Products/Release/Toss.app "Toss-$version.zip"
+          shasum -a 256 "Toss-$version.zip" > SHA256SUMS.txt
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" Toss-*.zip SHA256SUMS.txt
+          --draft --generate-notes --title "Toss ${GITHUB_REF_NAME#v}"

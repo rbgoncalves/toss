@@ -54,7 +54,7 @@ All the ages and sizes can be changed in **Settings** (⌘,), along with the loo
 
 ### The Photos library
 
-Toss doesn't look in Photos until you click **Connect** on the *Photos library* row in the sidebar. Its page has three groups: It reads the library through Apple's PhotoKit, and never touches the library's files.
+Toss doesn't look in Photos until you click **Connect** on the *Photos library* row in the sidebar. It reads the library through Apple's PhotoKit and never touches the library's files. The row's page has three groups:
 
 | Group | What's in it |
 | --- | --- |
@@ -81,7 +81,8 @@ Toss also finds developer clutter, in four groups by what happens after you remo
 
 - **Trash first.** Files go to the Trash and **⌘Z** puts them back. Deleting right away is an opt-in setting, always confirmed and shown in red.
 - **Nothing selected for you.** You choose what goes.
-- **Nothing leaves your Mac.** No network calls, no analytics, no account.
+- **Nothing leaves your Mac.** No network requests of its own, no analytics, no account. (Photos may download a picture from iCloud so Toss can preview it.)
+- **Always current.** Toss watches the folders it looks in and rescans by itself when something changes.
 
 ## Fast with a keyboard
 
@@ -99,13 +100,25 @@ Toss also finds developer clutter, in four groups by what happens after you remo
 
 ## Install
 
-There's no signed release yet, so build it from source:
+Toss needs macOS 15 or later.
 
-1. Install Xcode 26 or later (macOS 15 or later).
+### Download
+
+Get `Toss-0.1.0.zip` from [Releases](https://github.com/rbgoncalves/toss/releases), unzip it and move **Toss** to Applications.
+
+This early release isn't notarized by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway** next to Toss. That's only needed once.
+
+### Build from source
+
+1. Install Xcode 26 or later.
 2. Clone the repo and open `Toss.xcodeproj`.
 3. Press ⌘R.
 
-No Apple developer account is needed: the app is signed to run locally. macOS asks once for access to Downloads. To see everything, including the Trash, give Toss **Full Disk Access** in System Settings › Privacy & Security. Toss works without it, with fewer results.
+No Apple developer account is needed: the app is signed to run locally.
+
+### Permissions
+
+macOS asks once for access to Downloads. To see everything, including the Trash, give Toss **Full Disk Access** in System Settings › Privacy & Security. Toss works without it, with fewer results.
 
 ## Try it without touching your files
 
@@ -143,7 +156,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 ## Roadmap
 
 - **On-device help for unclear files**, opt-in, with Apple's Foundation Models: "receipt", "meme", "boarding pass from 2023". Nothing leaves the Mac.
-- A signed, notarized release
+- A notarized release, and a Homebrew cask
 
 ## License
 
