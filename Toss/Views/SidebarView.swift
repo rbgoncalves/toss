@@ -41,45 +41,24 @@ struct SidebarView: View {
         .background(Theme.sidebar)
     }
 
-    /// What's safe to remove and what's worth a look, kept apart so the total never overpromises.
+    /// The total, and how much of it can go without a second thought. The groups tell the rest.
     private var summary: some View {
         let safe = model.safeSize, review = model.reviewSize
-        let total = max(safe + review, 1)
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             Text((safe + review).formatted(.byteCount(style: .file)))
                 .font(Theme.mono(22, weight: .semibold))
                 .contentTransition(.numericText())
-            GeometryReader { geometry in
-                HStack(spacing: 2) {
-                    if safe > 0 {
-                        Capsule().fill(Theme.accent)
-                            .frame(width: max(geometry.size.width * CGFloat(safe) / CGFloat(total), 4))
-                    }
-                    Capsule().fill(Theme.raised)
-                }
+            HStack(spacing: 6) {
+                Circle().fill(Theme.accent).frame(width: 6, height: 6)
+                Text("\(safe.formatted(.byteCount(style: .file))) safe to remove")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.secondary)
+                    .contentTransition(.numericText())
             }
-            .frame(height: 4)
-            VStack(alignment: .leading, spacing: 3) {
-                legend(Theme.accent, safe, "safe to remove")
-                legend(Theme.secondary.opacity(0.5), review, "worth a look")
-            }
-            .opacity(model.isScanning && safe + review == 0 ? 0 : 1)
+            .opacity(safe > 0 ? 1 : 0)
         }
-        .help("Safe: redundant or rebuildable. Worth a look: probably clutter, but check first. The Trash isn't counted.")
-    }
-
-    private func legend(_ color: Color, _ size: Int64, _ label: String) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(size.formatted(.byteCount(style: .file)))
-                .font(Theme.mono(11))
-                .foregroundStyle(Theme.secondary)
-                .contentTransition(.numericText())
-            Text(label)
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.tertiary)
-        }
+        .help("Safe: redundant or rebuildable. The rest is probably clutter, but worth a look first. The Trash isn't counted.")
     }
 
     private var showsTrash: Bool {

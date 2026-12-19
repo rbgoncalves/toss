@@ -28,15 +28,14 @@ struct ContentView: View {
         }
         .ignoresSafeArea()
         .foregroundStyle(Theme.text)
-        .preferredColorScheme(.dark)
         .background {
             // Space previews the item the arrow keys are on, or the one under the pointer, like in Finder.
             Button("Quick Look") { model.previewURL = model.previewURL == nil ? model.quickLookTarget : nil }
                 .keyboardShortcut(.space, modifiers: [])
                 .hidden()
         }
-        .sheet(item: $model.reviewCategory) { category in
-            ReviewDeckView(category: category, items: model.reviewItems(in: category))
+        .sheet(item: $model.review) { scope in
+            ReviewDeckView(scope: scope, cards: model.deckItems(for: scope))
                 .presentationBackground(Theme.background)
         }
         .sheet(isPresented: Binding(get: { !hasSeenWelcome }, set: { if !$0 { hasSeenWelcome = true } })) {

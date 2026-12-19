@@ -10,10 +10,11 @@ struct DevCacheRuleTests {
 
         let findings = try await DevCacheRule().run(in: sandbox.context())
 
-        let derivedData = try #require(findings.finding("devCaches.derivedData"))
-        #expect(derivedData.confidence == .safe)
-        #expect(derivedData.totalSize >= 10_000)
-        #expect(findings.finding("devCaches.homebrew") == nil)
+        let build = try #require(findings.finding("devCaches.build"))
+        #expect(build.confidence == .safe)
+        #expect(build.items.map(\.name) == ["Xcode DerivedData"])
+        #expect(build.totalSize >= 10_000)
+        #expect(findings.finding("devCaches.packages") == nil)
     }
 
     @Test func findsDependenciesOnlyInInactiveProjects() async throws {
@@ -32,12 +33,12 @@ struct DevCacheRuleTests {
 
         let findings = try await DevCacheRule().run(in: sandbox.context(now: now))
 
-        let nodeModules = try #require(findings.finding("devCaches.nodeModules"))
+        let nodeModules = try #require(findings.finding("devCaches.dependencies"))
         #expect(Set(nodeModules.items.map { $0.url.deletingLastPathComponent().lastPathComponent }) == ["old-site", "api"])
 
-        let environments = try #require(findings.finding("devCaches.pythonEnvironments"))
-        #expect(environments.items.map(\.name) == [".venv"])
-        #expect(environments.confidence == .review)
+        let review = try #require(findings.finding("devCaches.review"))
+        #expect(review.items.map(\.name) == [".venv"])
+        #expect(review.confidence == .review)
     }
 
     @Test func doesNotDescendIntoNodeModules() throws {
@@ -53,7 +54,7 @@ struct DevCacheRuleTests {
         let sandbox = try Sandbox()
         try sandbox.file("Developer/mystery/node_modules/x/index.js")
         let context = try sandbox.context(now: .now.addingTimeInterval(200 * 86_400))
-        #expect(try await DevCacheRule().run(in: context).finding("devCaches.nodeModules") == nil)
+        #expect(try await DevCacheRule().run(in: context).finding("devCaches.dependencies") == nil)
     }
 
     @Test func findsBuildOutputOnlyNextToItsManifest() async throws {
@@ -74,19 +75,25 @@ struct DevCacheRuleTests {
 
         let findings = try await DevCacheRule().run(in: sandbox.context(now: now))
 
-        let build = try #require(findings.finding("devCaches.buildOutput"))
+        let build = try #require(findings.finding("devCaches.build"))
         #expect(Set(build.items.map { $0.url.deletingLastPathComponent().lastPathComponent }) == ["old-crate", "OldKit"])
         #expect(build.items.contains { $0.detail?.contains("Rust") == true })
     }
 
-    @Test func reportsNewerToolCaches() async throws {
+    @Test func groupsToolCachesByReasonNotByTool() async throws {
         let sandbox = try Sandbox()
         try sandbox.file("Library/Caches/ms-playwright/chromium-1/chrome", bytes: 5_000)
-        try sandbox.file(".cargo/registry/cache/serde.crate", bytes: 5_000)
+        try sandbox.file(".cargo/registry/cache/serde.crate", bytes: 9_000)
+        try sandbox.file("Library/Caches/Homebrew/wget.tar.gz", bytes: 1_000)
+        try sandbox.file("Library/Developer/Xcode/iOS DeviceSupport/17.0/Symbols/x", bytes: 1_000)
 
         let findings = try await DevCacheRule().run(in: sandbox.context())
 
-        #expect(findings.finding("devCaches.playwright") != nil)
-        #expect(findings.finding("devCaches.cargo") != nil)
+        let packages = try #require(findings.finding("devCaches.packages"))
+        #expect(packages.items.map(\.name) == ["Cargo registry", "Playwright browsers", "Homebrew cache"])
+        #expect(packages.items[0].detail == "~/.cargo/registry")
+        let review = try #require(findings.finding("devCaches.review"))
+        #expect(review.items[0].detail?.hasPrefix("Downloaded again when you connect a device.") == true)
+        #expect(findings.count == 2)
     }
 }

@@ -72,7 +72,7 @@ struct WelcomeView: View {
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 104, height: 104)
-                .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
+                .shadow(color: Theme.shadow, radius: 18, y: 10)
                 .rotationEffect(.degrees(hasLanded ? 0 : -25))
                 .offset(x: hasLanded ? 0 : -70, y: hasLanded ? 0 : -24)
                 .scaleEffect(hasLanded ? 1 : 0.8)

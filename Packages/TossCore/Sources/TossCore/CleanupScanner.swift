@@ -56,7 +56,7 @@ public struct CleanupScanner: Sendable {
     public static var defaultRules: [any Rule] {
         [
             ScreenshotRule(), ImageRule(), LargeFileRule(), DuplicateRule(),
-            InstallerRule(), ArchiveRule(), DevCacheRule(), TrashRule(),
+            InstallerRule(), ArchiveRule(), AppRule(), DevCacheRule(), TrashRule(),
         ]
     }
 

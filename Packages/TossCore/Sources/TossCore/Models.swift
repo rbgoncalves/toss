@@ -8,6 +8,7 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
     case duplicates
     case installers
     case archives
+    case apps
     case devCaches
     case trash
 
@@ -45,6 +46,7 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
         case .duplicates: "Duplicates"
         case .installers: "Installers"
         case .archives: "Archives"
+        case .apps: "Apps"
         case .devCaches: "Dev caches"
         case .trash: "Trash"
         }
@@ -58,6 +60,7 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
         case .duplicates: "Files with identical contents in more than one place"
         case .installers: "Disk images and packages in Downloads"
         case .archives: "Zip and tar files in Downloads"
+        case .apps: "Apps you haven't opened in a long time"
         case .devCaches: "Build output, package caches and dependencies"
         case .trash: "Moving files to the Trash frees nothing until they're deleted from it"
         }
@@ -72,6 +75,7 @@ public enum CleanupCategory: String, CaseIterable, Codable, Sendable, Identifiab
         case .duplicates: "square.on.square"
         case .installers: "shippingbox"
         case .archives: "doc.zipper"
+        case .apps: "square.grid.2x2"
         case .devCaches: "hammer"
         case .trash: "trash"
         }
@@ -95,15 +99,18 @@ public struct FileItem: Hashable, Sendable, Identifiable {
     public var detail: String?
     /// For a duplicate: the identical copy that stays.
     public var keptCopy: URL?
+    /// A friendlier name than the file's own, e.g. "npm cache" for `~/.npm/_cacache`.
+    public var title: String?
 
     public var id: URL { url }
-    public var name: String { url.lastPathComponent }
+    public var name: String { title ?? url.lastPathComponent }
 
-    public init(url: URL, size: Int64, detail: String? = nil, keptCopy: URL? = nil) {
+    public init(url: URL, size: Int64, detail: String? = nil, keptCopy: URL? = nil, title: String? = nil) {
         self.url = url
         self.size = size
         self.detail = detail
         self.keptCopy = keptCopy
+        self.title = title
     }
 }
 

@@ -1,21 +1,28 @@
+import AppKit
 import SwiftUI
 
-/// Toss's own dark look. Every color and the few reusable controls live here.
+/// Toss's own look, light and dark. Every color and the few reusable controls live here.
+/// Each color has a light and a dark value and follows the window's appearance.
 enum Theme {
-    static let background = Color(hex: 0x0B0B0D)
-    static let sidebar = Color(hex: 0x101013)
-    static let surface = Color(hex: 0x151518)
-    static let raised = Color(hex: 0x1C1C21)
-    static let border = Color.white.opacity(0.07)
+    static let background = Color(light: 0xFAFAFA, dark: 0x0B0B0D)
+    static let sidebar = Color(light: 0xF3F3F5, dark: 0x101013)
+    static let surface = Color(light: 0xFFFFFF, dark: 0x151518)
+    static let raised = Color(light: 0xEFEFF2, dark: 0x1C1C21)
+    static let border = Color(light: 0x000000, 0.09, dark: 0xFFFFFF, 0.07)
+    /// The edge of floating things, like the selection bar.
+    static let edge = Color(light: 0x000000, 0.12, dark: 0xFFFFFF, 0.1)
+    /// Rows under the pointer.
+    static let hover = Color(light: 0x000000, 0.035, dark: 0xFFFFFF, 0.03)
+    static let shadow = Color(light: 0x000000, 0.14, dark: 0x000000, 0.5)
 
-    static let text = Color(hex: 0xEDEDEF)
-    static let secondary = Color(hex: 0xA1A1AA)
+    static let text = Color(light: 0x18181B, dark: 0xEDEDEF)
+    static let secondary = Color(light: 0x52525B, dark: 0xA1A1AA)
     // At least 4.5:1 on the background and on cards (WCAG AA), since reasons and details use it.
-    static let tertiary = Color(hex: 0x80808B)
+    static let tertiary = Color(light: 0x6E6E78, dark: 0x80808B)
 
     /// Selection.
-    static let accent = Color(hex: 0x4ADE80)
-    static let danger = Color(hex: 0xF87171)
+    static let accent = Color(light: 0x16A34A, dark: 0x4ADE80)
+    static let danger = Color(light: 0xDC2626, dark: 0xF87171)
 
     static func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
@@ -23,12 +30,38 @@ enum Theme {
 }
 
 extension Color {
+    /// A color with one value for light windows and one for dark ones.
+    init(light: UInt32, _ lightAlpha: CGFloat = 1, dark: UInt32, _ darkAlpha: CGFloat = 1) {
+        self.init(nsColor: Self.dynamic(light: light, lightAlpha, dark: dark, darkAlpha))
+    }
+
+    /// SwiftUI resolves colors on its render thread while animating, so the closure must not be tied
+    /// to the main actor (the project's default): it would trap there. It only captures plain values.
+    private nonisolated static func dynamic(light: UInt32, _ lightAlpha: CGFloat, dark: UInt32, _ darkAlpha: CGFloat) -> NSColor {
+        NSColor(name: nil) { @Sendable appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor(hex: dark, alpha: darkAlpha)
+                : NSColor(hex: light, alpha: lightAlpha)
+        }
+    }
+
     init(hex: UInt32) {
         self.init(
             .sRGB,
             red: Double((hex >> 16) & 0xFF) / 255,
             green: Double((hex >> 8) & 0xFF) / 255,
             blue: Double(hex & 0xFF) / 255
+        )
+    }
+}
+
+extension NSColor {
+    nonisolated convenience init(hex: UInt32, alpha: CGFloat = 1) {
+        self.init(
+            srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: alpha
         )
     }
 }
@@ -65,7 +98,7 @@ struct Kbd: View {
             .foregroundStyle(dark ? Theme.background.opacity(0.6) : Theme.tertiary)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background(dark ? Color.black.opacity(0.08) : Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 4))
+            .background(dark ? Theme.background.opacity(0.12) : Theme.hover, in: RoundedRectangle(cornerRadius: 4))
     }
 }
 

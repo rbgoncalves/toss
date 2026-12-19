@@ -4,11 +4,13 @@ import TossCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Go through a group one item at a time: swipe or press ← to trash, → to keep, ↓ to skip.
+/// Go through items one at a time: swipe or press ← to trash, → to keep, ↓ to skip.
 /// Nothing happens to any file until the summary at the end is confirmed.
+/// It covers one category, or everything worth a look, with each card saying where it was found.
 struct ReviewDeckView: View {
-    let category: CleanupCategory
-    let items: [FileItem]
+    let scope: ReviewScope
+    let cards: [DeckItem]
+    private var items: [FileItem] { cards.map(\.item) }
 
     @Environment(AppModel.self) private var model
     @AppStorage(Preferences.Key.deleteImmediately) private var deleteImmediately = false
@@ -36,16 +38,22 @@ struct ReviewDeckView: View {
     }
 
     private func items(_ decision: Decision) -> [FileItem] {
-        zip(items, decisions).filter { $0.1 == decision }.map(\.0)
+        cards(decision).map(\.item)
     }
+
+    private func cards(_ decision: Decision) -> [DeckItem] {
+        zip(cards, decisions).filter { $0.1 == decision }.map(\.0)
+    }
+
+    private var isEverything: Bool { scope == .everything }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            Rectangle().fill(Theme.border).frame(height: 1)
+            progress
             Group {
                 if let item = current {
-                    deck(item)
+                    deck(item, card: cards[decisions.count])
                 } else {
                     summary
                 }
@@ -63,7 +71,12 @@ struct ReviewDeckView: View {
         .onKeyPress(.rightArrow) { decide(.keep); return .handled }
         .onKeyPress(.downArrow) { decide(.skip); return .handled }
         .onKeyPress(.space) { playOrPreview(); return .handled }
-        .onKeyPress(.delete) { undo(); return .handled }
+        // ⌫ as a shortcut, not a key press: the Delete key doesn't reliably arrive through onKeyPress on macOS.
+        .background {
+            Button("Undo", action: undo)
+                .keyboardShortcut(.delete, modifiers: [])
+                .hidden()
+        }
         .quickLookPreview($previewURL)
         .onChange(of: current?.url, initial: true) { _, url in
             player?.pause()
@@ -78,7 +91,7 @@ struct ReviewDeckView: View {
                 .keyboardShortcut(.cancelAction)
             Spacer()
             HStack(spacing: 10) {
-                Text("Keep or toss")
+                Text(isEverything ? "Keep or toss everything" : "Keep or toss")
                     .font(.system(size: 12.5, weight: .medium))
                 Text("\(min(decisions.count + 1, items.count)) / \(items.count)")
                     .font(Theme.mono(12.5))
@@ -93,16 +106,30 @@ struct ReviewDeckView: View {
             Spacer()
             Button("Finish") { showsSummary = true }
                 .disabled(showsSummary || decisions.isEmpty)
+                .help("Stop here and review what you decided. The rest stays as it is.")
         }
         .buttonStyle(.toss(.plain))
         .padding(12)
     }
 
+    /// A hairline that fills as cards are decided.
+    private var progress: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Theme.border)
+                Rectangle().fill(Theme.accent)
+                    .frame(width: geometry.size.width * CGFloat(decisions.count) / CGFloat(max(items.count, 1)))
+                    .animation(Motion.reduced ? nil : .snappy(duration: 0.25), value: decisions.count)
+            }
+        }
+        .frame(height: 2)
+    }
+
     // MARK: Deck
 
-    private func deck(_ item: FileItem) -> some View {
+    private func deck(_ item: FileItem, card: DeckItem) -> some View {
         VStack(spacing: 20) {
-            Card(item: item, player: player, offset: dragOffset)
+            Card(item: item, origin: isEverything ? card : nil, player: player, offset: dragOffset)
                 .id(item.url)
                 .offset(dragOffset)
                 .rotationEffect(.degrees(Double(dragOffset.width) / 25), anchor: .bottom)
@@ -159,6 +186,8 @@ struct ReviewDeckView: View {
                 .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
 
+            if isEverything { breakdown }
+
             HStack(spacing: 12) {
                 Button("Back") { goBack() }
                     .buttonStyle(.toss)
@@ -170,8 +199,72 @@ struct ReviewDeckView: View {
             }
             .disabled(isApplying)
             .padding(.top, 8)
+
+            if let next {
+                // Going on applies these decisions first, like the button above.
+                Button {
+                    apply(trash: trashing, keep: keeping, then: next)
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("Next: \(next.title) · \(AppModel.count(model.deckItems(for: .category(next)).count))")
+                        Image(systemName: "arrow.right").font(.system(size: 10, weight: .bold))
+                    }
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isApplying)
+                .help(trashing.isEmpty && keeping.isEmpty
+                    ? "Go on to \(next.title)"
+                    : "Apply these decisions, then go on to \(next.title)")
+                .padding(.top, 6)
+            }
         }
         .padding(32)
+    }
+
+    /// The group to go on to from a single group's deck. A deck over everything has no next.
+    private var next: CleanupCategory? {
+        guard case .category(let category) = scope else { return nil }
+        return model.nextReviewCategory(after: category)
+    }
+
+    /// Where the tossed items come from, so a mixed deck's result is easy to check.
+    @ViewBuilder
+    private var breakdown: some View {
+        let tossed = cards(.trash)
+        let categories = CleanupCategory.allCases.filter { category in tossed.contains { $0.category == category } }
+        if !categories.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(categories) { category in
+                    let items = tossed.filter { $0.category == category }.map(\.item)
+                    HStack(spacing: 10) {
+                        Image(systemName: category.systemImage)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.secondary)
+                            .frame(width: 16)
+                        Text(category.title)
+                        Text(AppModel.count(items.count))
+                            .foregroundStyle(Theme.tertiary)
+                        Spacer()
+                        Text(items.totalSize.formatted(.byteCount(style: .file)))
+                            .font(Theme.mono(12))
+                            .foregroundStyle(Theme.secondary)
+                    }
+                    .font(.system(size: 12.5))
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    if category != categories.last {
+                        Rectangle().fill(Theme.border).frame(height: 1)
+                    }
+                }
+            }
+            .frame(width: 340)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.border))
+            .padding(.top, 4)
+        }
     }
 
     private func hint(_ key: String, _ action: String) -> some View {
@@ -190,6 +283,10 @@ struct ReviewDeckView: View {
         }
         if !keeping.isEmpty {
             lines.append("\(AppModel.count(keeping.count)) kept won't be suggested again.")
+        }
+        let unseen = items.count - decisions.count + items(.skip).count
+        if unseen > 0 && decisions.count < items.count {
+            lines.append("The other \(AppModel.count(unseen)) stay as they are.")
         }
         return lines.joined(separator: "\n")
     }
@@ -246,22 +343,45 @@ struct ReviewDeckView: View {
         previewURL = previewURL == nil ? current?.url : nil
     }
 
-    private func apply(trash: [FileItem], keep: [FileItem]) {
+    private func apply(trash: [FileItem], keep: [FileItem], then next: CleanupCategory? = nil) {
         isApplying = true
         Task {
-            await model.applyReview(trash: trash, keep: keep)
-            dismiss()
+            if !trash.isEmpty || !keep.isEmpty {
+                await model.applyReview(trash: trash, keep: keep)
+            }
+            if let next {
+                // A new scope swaps the sheet to a fresh deck for that group.
+                model.select(next)
+                model.review = .category(next)
+            } else {
+                dismiss()
+            }
         }
     }
 }
 
 private struct Card: View {
     let item: FileItem
+    /// Where the item was found; shown when the deck mixes categories.
+    let origin: DeckItem?
     let player: AVPlayer?
     let offset: CGSize
 
     var body: some View {
         VStack(spacing: 12) {
+            if let origin {
+                HStack(spacing: 6) {
+                    Image(systemName: origin.category.systemImage)
+                    Text(origin.category.title).fontWeight(.semibold)
+                    Text("·").foregroundStyle(Theme.tertiary)
+                    Text(origin.group).foregroundStyle(Theme.secondary)
+                }
+                .font(.system(size: 11.5))
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(Theme.raised, in: Capsule())
+            }
             Group {
                 if let player {
                     PlayerView(player: player)
@@ -293,7 +413,7 @@ private struct Card: View {
                 .opacity(min(Double(abs(offset.width)) / 400, 0.25))
                 .allowsHitTesting(false)
         }
-        .shadow(color: .black.opacity(0.4), radius: 20, y: 8)
+        .shadow(color: Theme.shadow, radius: 20, y: 8)
     }
 }
 

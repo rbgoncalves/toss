@@ -1,119 +1,160 @@
 import Foundation
 
-/// Tool caches with known locations, plus dependencies and build output in projects nobody touched lately.
+/// Tool caches with known locations, plus dependencies and build output in projects nobody touched lately,
+/// in four groups: build output, package caches, dependencies, and things worth checking first.
 public struct DevCacheRule: Rule {
     public let category = CleanupCategory.devCaches
+
+    /// Findings are grouped by what happens after removal, not by tool, so the list stays short.
+    enum Group: String, Sendable, CaseIterable {
+        /// Rebuilt automatically, by Xcode or the build tool.
+        case build
+        /// Downloaded again when a project needs it.
+        case packages
+        /// Reinstalled by the project's package manager.
+        case dependencies
+        /// Could matter: each item says why.
+        case review
+
+        var title: String {
+            switch self {
+            case .build: "Build output"
+            case .packages: "Package caches"
+            case .dependencies: "Dependencies in inactive projects"
+            case .review: "Worth checking first"
+            }
+        }
+
+        func reason(inactiveFor period: String) -> String {
+            switch self {
+            case .build: "Rebuilt on the next build. Project build folders are listed after \(period) without changes."
+            case .packages: "Downloaded packages and tools. Fetched again when a project needs them."
+            case .dependencies: "Untouched for over \(period). Run your package manager's install to get them back."
+            case .review: "Each of these can matter. Read the note on each one."
+            }
+        }
+
+        var confidence: Confidence { self == .review ? .review : .safe }
+    }
 
     struct KnownLocation: Sendable {
         var id: String
         /// Relative to the home folder.
         var path: String
         var title: String
-        var reason: String
-        var confidence: Confidence
+        var group: Group
+        /// For items worth checking: why.
+        var note: String? = nil
     }
 
     static let knownLocations: [KnownLocation] = [
         .init(id: "derivedData", path: "Library/Developer/Xcode/DerivedData", title: "Xcode DerivedData",
-              reason: "Build output. Xcode rebuilds it on the next build.", confidence: .safe),
+              group: .build),
         .init(id: "simulatorCaches", path: "Library/Developer/CoreSimulator/Caches", title: "Simulator caches",
-              reason: "Recreated by the Simulator when needed.", confidence: .safe),
+              group: .build),
         .init(id: "deviceSupport", path: "Library/Developer/Xcode/iOS DeviceSupport", title: "iOS device support files",
-              reason: "Downloaded again when you connect a device.", confidence: .review),
+              group: .review, note: "Downloaded again when you connect a device."),
         .init(id: "xcodeArchives", path: "Library/Developer/Xcode/Archives", title: "Xcode archives",
-              reason: "Needed to read crash reports from builds you shipped.", confidence: .review),
+              group: .review, note: "Needed to read crash reports from builds you shipped."),
         .init(id: "homebrew", path: "Library/Caches/Homebrew", title: "Homebrew cache",
-              reason: "Old downloads. Homebrew fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "pip", path: "Library/Caches/pip", title: "pip cache",
-              reason: "Downloaded packages. pip fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "npm", path: ".npm/_cacache", title: "npm cache",
-              reason: "Downloaded packages. npm fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "yarn", path: "Library/Caches/Yarn", title: "Yarn cache",
-              reason: "Downloaded packages. Yarn fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "cocoapods", path: "Library/Caches/CocoaPods", title: "CocoaPods cache",
-              reason: "Downloaded pods. Fetched again on the next install.", confidence: .safe),
+              group: .packages),
         .init(id: "gradle", path: ".gradle/caches", title: "Gradle caches",
-              reason: "Downloaded dependencies. Gradle fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "goBuild", path: "Library/Caches/go-build", title: "Go build cache",
-              reason: "Build output. Go rebuilds it when needed.", confidence: .safe),
+              group: .build),
 
         // Apple platforms
         .init(id: "watchDeviceSupport", path: "Library/Developer/Xcode/watchOS DeviceSupport", title: "watchOS device support files",
-              reason: "Downloaded again when you connect a device.", confidence: .review),
+              group: .review, note: "Downloaded again when you connect a device."),
         .init(id: "tvDeviceSupport", path: "Library/Developer/Xcode/tvOS DeviceSupport", title: "tvOS device support files",
-              reason: "Downloaded again when you connect a device.", confidence: .review),
+              group: .review, note: "Downloaded again when you connect a device."),
         .init(id: "swiftUIPreviews", path: "Library/Developer/Xcode/UserData/Previews", title: "SwiftUI preview data",
-              reason: "Recreated the next time a preview runs.", confidence: .safe),
+              group: .build),
         .init(id: "swiftpm", path: "Library/Caches/org.swift.swiftpm", title: "Swift Package Manager cache",
-              reason: "Downloaded packages. Fetched again on the next resolve.", confidence: .safe),
+              group: .packages),
         .init(id: "carthage", path: "Library/Caches/org.carthage.CarthageKit", title: "Carthage cache",
-              reason: "Downloaded dependencies. Fetched again on the next bootstrap.", confidence: .safe),
+              group: .packages),
 
         // JavaScript
         .init(id: "pnpm", path: "Library/pnpm/store", title: "pnpm store",
-              reason: "Downloaded packages. pnpm fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "bun", path: ".bun/install/cache", title: "Bun cache",
-              reason: "Downloaded packages. Bun fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "playwright", path: "Library/Caches/ms-playwright", title: "Playwright browsers",
-              reason: "Test browsers. Run playwright install to get them back.", confidence: .safe),
+              group: .packages),
         .init(id: "puppeteer", path: ".cache/puppeteer", title: "Puppeteer browsers",
-              reason: "Test browsers. Downloaded again on the next install.", confidence: .safe),
+              group: .packages),
         .init(id: "cypress", path: "Library/Caches/Cypress", title: "Cypress binaries",
-              reason: "Downloaded again on the next install.", confidence: .safe),
+              group: .packages),
         .init(id: "electron", path: "Library/Caches/electron", title: "Electron downloads",
-              reason: "Downloaded again when a project needs them.", confidence: .safe),
+              group: .packages),
         .init(id: "nodeGyp", path: "Library/Caches/node-gyp", title: "node-gyp headers",
-              reason: "Downloaded again when a native module builds.", confidence: .safe),
+              group: .packages),
         .init(id: "deno", path: "Library/Caches/deno", title: "Deno cache",
-              reason: "Downloaded modules. Deno fetches them again when needed.", confidence: .safe),
+              group: .packages),
 
         // Python
         .init(id: "uv", path: ".cache/uv", title: "uv cache",
-              reason: "Downloaded packages. uv fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "poetry", path: "Library/Caches/pypoetry", title: "Poetry cache",
-              reason: "Downloaded packages. Poetry fetches them again when needed.", confidence: .safe),
+              group: .packages),
 
         // Rust, Go, JVM, Dart
         .init(id: "cargo", path: ".cargo/registry", title: "Cargo registry",
-              reason: "Downloaded crates. Cargo fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "goModules", path: "go/pkg/mod", title: "Go module cache",
-              reason: "Downloaded modules. Go fetches them again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "gradleWrapper", path: ".gradle/wrapper/dists", title: "Gradle distributions",
-              reason: "Old Gradle versions. The wrapper downloads the one a project needs.", confidence: .safe),
+              group: .packages),
         .init(id: "maven", path: ".m2/repository", title: "Maven repository",
-              reason: "Downloaded dependencies, plus anything you installed locally with mvn install.", confidence: .review),
+              group: .review, note: "Downloaded dependencies, plus anything you installed locally with mvn install."),
         .init(id: "androidCache", path: ".android/cache", title: "Android SDK cache",
-              reason: "Downloaded again when needed.", confidence: .safe),
+              group: .packages),
         .init(id: "pub", path: ".pub-cache", title: "Dart and Flutter packages",
-              reason: "Downloaded packages. Fetched again on the next pub get.", confidence: .safe),
+              group: .packages),
 
         // Editors
         .init(id: "jetbrains", path: "Library/Caches/JetBrains", title: "JetBrains IDE caches",
-              reason: "Indexes and caches. Rebuilt when you open a project.", confidence: .safe),
+              group: .build),
     ]
 
     public init() {}
 
     public func run(in context: ScanContext) async throws -> [Finding] {
-        var findings: [Finding] = []
+        var items: [Group: [FileItem]] = [:]
 
         for location in Self.knownLocations {
             let url = context.home.appending(path: location.path, directoryHint: .isDirectory)
             guard FS.isDirectory(url) else { continue }
             let size = FS.allocatedSize(of: url)
             guard size > 0 else { continue }
-            findings.append(Finding(
-                id: "devCaches.\(location.id)",
-                category: category,
-                title: location.title,
-                reason: location.reason,
-                confidence: location.confidence,
-                items: [FileItem(url: url, size: size, detail: "~/\(location.path)")]
-            ))
+            let detail = [location.note, "~/\(location.path)"].compactMap { $0 }.joined(separator: " · ")
+            items[location.group, default: []].append(FileItem(url: url, size: size, detail: detail, title: location.title))
+        }
+        for (group, found) in inactiveProjectItems(in: context) {
+            items[group, default: []] += found
         }
 
-        findings += inactiveDependencyFindings(in: context)
-        return findings
+        let period = Describe.period(context.inactiveAfter)
+        return Group.allCases.compactMap { group in
+            guard let found = items[group], !found.isEmpty else { return nil }
+            return Finding(
+                id: "devCaches.\(group.rawValue)",
+                category: category,
+                title: group.title,
+                reason: group.reason(inactiveFor: period),
+                confidence: group.confidence,
+                items: found.sorted { $0.size > $1.size }
+            )
+        }
     }
 
     // MARK: Dependencies in inactive projects
@@ -156,10 +197,9 @@ public struct DevCacheRule: Rule {
     /// Folders that are never project roots or are too costly to walk.
     static let skippedFolders: Set<String> = ["Library", "Pods", "DerivedData", "build", "dist", "target", "vendor"]
 
-    func inactiveDependencyFindings(in context: ScanContext) -> [Finding] {
-        var nodeModules: [FileItem] = []
-        var environments: [FileItem] = []
-        var buildOutput: [FileItem] = []
+    /// `node_modules`, virtualenvs and build output in projects nobody touched lately, by group.
+    func inactiveProjectItems(in context: ScanContext) -> [Group: [FileItem]] {
+        var items: [Group: [FileItem]] = [:]
 
         for (folder, kind) in Self.dependencyFolders(in: context.projectRoots) {
             let project = folder.deletingLastPathComponent()
@@ -167,42 +207,15 @@ public struct DevCacheRule: Rule {
                   context.now.timeIntervalSince(lastActive) > context.inactiveAfter
             else { continue }
 
-            var detail = "\(project.lastPathComponent) · last active \(Describe.relative(lastActive, to: context.now))"
-            if case .buildOutput(let tool) = kind { detail = "\(project.lastPathComponent) · \(tool) · last active \(Describe.relative(lastActive, to: context.now))" }
-            let item = FileItem(url: folder, size: FS.allocatedSize(of: folder), detail: detail)
-            switch kind {
-            case .nodeModules: nodeModules.append(item)
-            case .pythonEnvironment: environments.append(item)
-            case .buildOutput: buildOutput.append(item)
+            let since = "last active \(Describe.relative(lastActive, to: context.now))"
+            let (group, detail): (Group, String) = switch kind {
+            case .nodeModules: (.dependencies, "\(project.lastPathComponent) · \(since)")
+            case .buildOutput(let tool): (.build, "\(project.lastPathComponent) · \(tool) · \(since)")
+            case .pythonEnvironment: (.review, "Python environment: check that its dependencies are pinned · \(project.lastPathComponent) · \(since)")
             }
+            items[group, default: []].append(FileItem(url: folder, size: FS.allocatedSize(of: folder), detail: detail))
         }
-
-        return [
-            Finding(
-                id: "devCaches.nodeModules",
-                category: category,
-                title: "node_modules in inactive projects",
-                reason: "Untouched for over \(Describe.period(context.inactiveAfter)). Run your package manager's install to get them back.",
-                confidence: .safe,
-                items: nodeModules.sorted { $0.size > $1.size }
-            ),
-            Finding(
-                id: "devCaches.buildOutput",
-                category: category,
-                title: "Build output in inactive projects",
-                reason: "Untouched for over \(Describe.period(context.inactiveAfter)). Rebuilt on the next build.",
-                confidence: .safe,
-                items: buildOutput.sorted { $0.size > $1.size }
-            ),
-            Finding(
-                id: "devCaches.pythonEnvironments",
-                category: category,
-                title: "Python environments in inactive projects",
-                reason: "Untouched for over \(Describe.period(context.inactiveAfter)). Check that the dependencies are pinned first.",
-                confidence: .review,
-                items: environments.sorted { $0.size > $1.size }
-            ),
-        ].filter { !$0.items.isEmpty }
+        return items
     }
 
     static func dependencyFolders(in roots: [URL], maxDepth: Int = 5) -> [(URL, DependencyKind)] {

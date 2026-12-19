@@ -63,3 +63,17 @@ final class Sandbox {
 extension Array where Element == Finding {
     func finding(_ id: String) -> Finding? { first { $0.id == id } }
 }
+
+extension Sandbox {
+    /// A minimal app bundle with an Info.plist, in the sandbox's Applications folder.
+    @discardableResult
+    func app(_ name: String, id: String, bytes: Int = 4_000, appStore: Bool = false) throws -> URL {
+        let app = applications.appending(path: "\(name).app", directoryHint: .isDirectory)
+        let info: [String: Any] = ["CFBundleIdentifier": id, "CFBundleName": name]
+        try file("Applications/\(name).app/Contents/MacOS/\(name)", bytes: bytes)
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: app.appending(path: "Contents/Info.plist"))
+        if appStore { try file("Applications/\(name).app/Contents/_MASReceipt/receipt") }
+        return app
+    }
+}

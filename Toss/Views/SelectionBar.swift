@@ -76,8 +76,8 @@ struct SelectionBar: View {
             .padding(.trailing, 8)
             .frame(height: 46)
             .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.1)))
-            .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.edge))
+            .shadow(color: Theme.shadow, radius: 24, y: 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

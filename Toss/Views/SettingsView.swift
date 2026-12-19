@@ -6,9 +6,17 @@ struct SettingsView: View {
     @AppStorage(Preferences.Key.staleDays) private var staleDays = Preferences.defaultStaleDays
     @AppStorage(Preferences.Key.inactiveDays) private var inactiveDays = Preferences.defaultInactiveDays
     @AppStorage(Preferences.Key.largeFileMB) private var largeFileMB = Preferences.defaultLargeFileMB
+    @AppStorage(Preferences.Key.appearance) private var appearance = Preferences.Appearance.system
 
     var body: some View {
         Form {
+            Section("Appearance") {
+                Picker("Look", selection: $appearance) {
+                    ForEach(Preferences.Appearance.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+
             Section {
                 Picker("Selected files", selection: $deleteImmediately) {
                     Text("Move to the Trash").tag(false)
@@ -54,7 +62,6 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
-        .preferredColorScheme(.dark)
         // New limits mean different suggestions.
         .onChange(of: staleDays) { rescan() }
         .onChange(of: inactiveDays) { rescan() }

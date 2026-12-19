@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// What can be changed in Settings. Stored in UserDefaults, so `@AppStorage` and the model read the same values.
 enum Preferences {
@@ -10,6 +10,29 @@ enum Preferences {
         static let largeFileMB = "TossLargeFileMB"
         static let freedBytes = "freedBytes"
         static let hasSeenWelcome = "hasSeenWelcome"
+        static let appearance = "appearance"
+    }
+
+    /// Follow macOS, or always use one look.
+    enum Appearance: String, CaseIterable {
+        case system, light, dark
+
+        var title: String {
+            switch self {
+            case .system: "Match System"
+            case .light: "Light"
+            case .dark: "Dark"
+            }
+        }
+
+        /// Sets every window's look at once, including Settings, alerts and the About panel.
+        func apply() {
+            NSApp.appearance = switch self {
+            case .system: nil
+            case .light: NSAppearance(named: .aqua)
+            case .dark: NSAppearance(named: .darkAqua)
+            }
+        }
     }
 
     static let defaultStaleDays = 30

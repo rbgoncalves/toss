@@ -4,12 +4,14 @@ import SwiftUI
 @main
 struct TossApp: App {
     @State private var model = AppModel()
+    @AppStorage(Preferences.Key.appearance) private var appearance = Preferences.Appearance.system
 
     var body: some Scene {
         Window("Toss", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 860, minHeight: 620)
+                .onChange(of: appearance, initial: true) { appearance.apply() }
         }
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)
@@ -36,6 +38,10 @@ struct TossCommands: Commands {
             }
             .keyboardShortcut("r")
             .disabled(model.isScanning)
+
+            Button("Keep or Toss Everything") { model.review = .everything }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(model.isScanning || model.worthALookCount == 0)
 
         }
         // Toss has no text editing, so Select All means "select everything in this group".

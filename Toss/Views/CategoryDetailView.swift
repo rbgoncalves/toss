@@ -20,7 +20,8 @@ struct CategoryDetailView: View {
                             .padding(.top, 80)
                     } else {
                         VStack(spacing: 10) {
-                            ForEach(findings) { FindingCard(finding: $0) }
+                            // A group that's alone can't be hidden: there's nothing else to look at.
+                            ForEach(findings) { FindingCard(finding: $0, isCollapsible: findings.count > 1) }
                         }
                     }
                 }
@@ -86,7 +87,7 @@ struct CategoryDetailView: View {
                     }
                     .help(model.isEverythingChecked(in: category) ? "Select none (⇧⌘A)" : "Select all (⌘A)")
                     if !category.deletesPermanently {
-                        Button("Keep or toss") { model.reviewCategory = category }
+                        Button("Keep or toss") { model.review = .category(category) }
                             .keyboardShortcut("r", modifiers: [.command, .shift])
                             .help("Go through the items one at a time, like a deck of cards (⇧⌘R)")
                     }
@@ -119,14 +120,16 @@ struct CategoryDetailView: View {
 }
 
 /// A sub-group as a card. Clicking the card opens it; the circle on the left selects it.
+/// A card that can't collapse (the only group in view) is always open, and clicking its header selects it.
 private struct FindingCard: View {
     let finding: Finding
+    var isCollapsible = true
     @Environment(AppModel.self) private var model
     @State private var isHovered = false
 
     var body: some View {
         let state = model.state(of: finding)
-        let isExpanded = model.isExpanded(finding)
+        let isExpanded = !isCollapsible || model.isExpanded(finding)
 
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -141,7 +144,7 @@ private struct FindingCard: View {
                 .accessibilityAddTraits(state == .on ? .isSelected : [])
 
                 Button {
-                    model.setExpanded(finding, !isExpanded)
+                    if isCollapsible { model.setExpanded(finding, !isExpanded) } else { model.toggle(finding) }
                 } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -161,41 +164,53 @@ private struct FindingCard: View {
                         Text(finding.totalSize.formatted(.byteCount(style: .file)))
                             .font(Theme.mono(12.5))
                             .foregroundStyle(Theme.secondary)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Theme.secondary)
-                            .rotationEffect(.degrees(isExpanded ? 0 : -90))
-                            .frame(width: 28)
+                        if isCollapsible {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.secondary)
+                                .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                                .frame(width: 28)
+                        }
                     }
-                    .padding(.trailing, 10)
+                    .padding(.trailing, isCollapsible ? 10 : 16)
                     .frame(minHeight: 58)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(finding.title), \(AppModel.count(finding.items.count))")
-                .accessibilityHint(isExpanded ? "Hides the items" : "Shows the items")
+                .accessibilityHint(isCollapsible ? (isExpanded ? "Hides the items" : "Shows the items") : (state == .on ? "Deselects all" : "Selects all"))
+                .help(isCollapsible ? "" : (state == .on ? "Deselect all \(finding.items.count)" : "Select all \(finding.items.count)"))
             }
             .onHover { isHovered = $0 }
 
             if isExpanded {
                 Rectangle().fill(Theme.border).frame(height: 1)
-                if finding.category.isVisual {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 118, maximum: 160), spacing: 10)], spacing: 12) {
-                        ForEach(finding.items) { ThumbnailTile(item: $0, finding: finding).id($0.url) }
-                    }
-                    .padding(14)
-                } else {
-                    LazyVStack(spacing: 0) {
-                        ForEach(finding.items) { ItemRow(item: $0, finding: finding).id($0.url) }
-                    }
-                    .padding(.vertical, 4)
-                }
+                FindingItems(finding: finding)
             }
         }
         .background(state == .off ? (isHovered ? Theme.raised : Theme.surface) : Theme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
         .overlay {
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(state == .off ? Theme.border : Theme.accent.opacity(0.35))
+        }
+    }
+}
+
+/// A group's files: a grid of thumbnails for pictures, rows for everything else.
+private struct FindingItems: View {
+    let finding: Finding
+
+    var body: some View {
+        if finding.category.isVisual {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 118, maximum: 160), spacing: 10)], spacing: 12) {
+                ForEach(finding.items) { ThumbnailTile(item: $0, finding: finding).id($0.url) }
+            }
+            .padding(14)
+        } else {
+            LazyVStack(spacing: 0) {
+                ForEach(finding.items) { ItemRow(item: $0, finding: finding).id($0.url) }
+            }
+            .padding(.vertical, 4)
         }
     }
 }
@@ -246,7 +261,7 @@ private struct ItemRow: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 42)
-            .background(isFocused ? Theme.accent.opacity(0.08) : isHovered ? Color.white.opacity(0.03) : .clear)
+            .background(isFocused ? Theme.accent.opacity(0.08) : isHovered ? Theme.hover : .clear)
             .overlay(alignment: .leading) {
                 if isFocused { Rectangle().fill(Theme.accent).frame(width: 2) }
             }
@@ -257,6 +272,8 @@ private struct ItemRow: View {
             isHovered = hovering
             model.hover(item.url, hovering)
         }
+        // A double-click is two clicks, which select and deselect, so the selection is left as it was.
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.previewURL = item.url })
         .contextMenu { ItemMenu(item: item, finding: finding) }
         .help(item.url.path)
         .accessibilityLabel(item.name)
@@ -320,6 +337,8 @@ private struct ThumbnailTile: View {
             isHovered = hovering
             model.hover(item.url, hovering)
         }
+        // A double-click is two clicks, which select and deselect, so the selection is left as it was.
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.previewURL = item.url })
         .contextMenu { ItemMenu(item: item, finding: finding) }
         .help([item.detail, model.folder(of: item.url)].compactMap { $0 }.joined(separator: " · "))
         .accessibilityLabel(item.name)

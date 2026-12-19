@@ -24,7 +24,7 @@ Screenshots from last year, photos saved once and forgotten, exports, installers
 
 ## Keep or toss
 
-Open any group and press **⇧⌘R**. Toss deals its files one at a time:
+Open any group and press **⇧⌘R**. At the end, Toss offers the next group, or press **⇧⌘T** to go through everything worth a look at once, biggest first. Toss deals the files one at a time:
 
 - **←** toss it, **→** keep it, **↓** skip it, **⌫** undo. Or swipe.
 - Photos, PDFs and documents show a preview; **videos and audio play right in the card**.
@@ -47,13 +47,19 @@ Redundant or rebuildable things are tagged **Safe**. Everything else is **worth 
 | **Duplicates** | Exact copies (Safe). One copy always stays, and you can choose which |
 | **Installers** | `.dmg` and `.pkg` files for apps you already have (Safe), and ones for apps you never installed |
 | **Archives** | Archives you already extracted (Safe), and ones you never opened |
+| **Apps** | Apps you haven't opened in 6 months, biggest first. Only the app goes; its settings stay, so reinstalling picks up where you left off. Apple's apps and apps that are open are never listed |
 | **Trash** | What's already in the Trash, shown only when it isn't empty |
 
-All the ages and sizes can be changed in **Settings** (⌘,).
+All the ages and sizes can be changed in **Settings** (⌘,), along with the look: light, dark, or matching macOS.
 
 ### For developers too
 
-Toss also finds rebuildable developer clutter, all tagged Safe: caches for Xcode, SwiftPM, Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Poetry, Cargo, Go, Gradle, Dart, Deno, Playwright, Puppeteer, Cypress, Electron and JetBrains IDEs, plus `node_modules` and build folders (`target`, `.build`, `build`, `.next`, `.dart_tool`) in projects you haven't touched in 3 months.
+Toss also finds developer clutter, in four groups by what happens after you remove it:
+
+- **Build output** (Safe): Xcode DerivedData, Simulator and preview caches, JetBrains indexes, and `target`, `.build`, `build`, `.next` or `.dart_tool` folders in projects you haven't touched in 3 months. Rebuilt on the next build.
+- **Package caches** (Safe): Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Poetry, Cargo, Go, Gradle, CocoaPods, SwiftPM, Dart, Deno, Playwright, Puppeteer, Cypress and Electron. Downloaded again when needed.
+- **Dependencies in inactive projects** (Safe): `node_modules`. Reinstalled with your package manager.
+- **Worth checking first**: device support files, Xcode archives, the Maven repository and Python virtualenvs, each with a note on why it might matter.
 
 <p align="center">
   <img src="docs/dev-caches.jpg" width="760" alt="Toss showing developer caches, each group tagged Safe with its reason, and two build folders selected">
@@ -70,6 +76,7 @@ Toss also finds rebuildable developer clutter, all tagged Safe: caches for Xcode
 | | |
 | --- | --- |
 | **⇧⌘R** | Keep or toss the open group |
+| **⇧⌘T** | Keep or toss everything worth a look, across all groups |
 | **↑ ↓** | Move through files |
 | **Return** | Select the file |
 | **Space** | Quick Look |

@@ -53,6 +53,27 @@ blob "Downloads/Slack-4.41.105-macOS.dmg" 3072
 blob "Downloads/Install Docker.dmg" 4096
 blob "Downloads/SomeTool-2.1.pkg" 1024
 
+# Apps nobody opened in years: a real Info.plist, a made-up binary, an old date.
+# Pass "appstore" to add the receipt the App Store leaves behind.
+app() {
+  local bundle="Applications/$1.app"
+  mkdir -p "$bundle/Contents/MacOS"
+  cat > "$bundle/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$2</string>
+<key>CFBundleName</key><string>$1</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+PLIST
+  blob "$bundle/Contents/MacOS/$1" $(($3 * 1024))
+  [[ "${4:-}" == appstore ]] && mkdir -p "$bundle/Contents/_MASReceipt" && blob "$bundle/Contents/_MASReceipt/receipt" 4
+  find "$bundle" -exec touch -t "$OLDER" {} +
+}
+app "Pixel Studio" com.example.pixelstudio 30
+app "Space Puzzler" com.example.spacepuzzler 18 appstore
+app "Video Converter" com.example.videoconverter 9
+
 # Archives: one already extracted, one old and never opened
 blob "Downloads/Fonts.zip" 1536 && mkdir -p "Downloads/Fonts" && blob "Downloads/Fonts/Inter.ttf" 300
 blob "Downloads/old-report.tar.gz" 900 && old "Downloads/old-report.tar.gz"

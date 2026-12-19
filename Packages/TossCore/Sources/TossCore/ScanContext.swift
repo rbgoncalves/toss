@@ -24,6 +24,10 @@ public struct ScanContext: Sendable {
     public var preferredKeepers: Set<URL> = []
     /// Files at least this big (in bytes) count as large.
     public var largeFileThreshold: Int64 = 200_000_000
+    /// Apps not opened for this long are suggested.
+    public var unusedAppAfter: TimeInterval = 180 * 86_400
+    /// Apps never suggested, such as Toss itself.
+    public var protectedBundleIdentifiers: Set<String> = []
 
     public init(
         home: URL,

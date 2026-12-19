@@ -31,8 +31,8 @@ final class AppModel {
     private(set) var selectedCategory: CleanupCategory?
     private(set) var checked: Set<URL> = []
     private(set) var notice: Notice?
-    /// The category open in the Keep or toss deck.
-    var reviewCategory: CleanupCategory?
+    /// What the Keep or toss deck is going through, while it's open.
+    var review: ReviewScope?
     /// The file shown in Quick Look.
     var previewURL: URL?
     /// The file under the pointer.
@@ -176,6 +176,10 @@ final class AppModel {
         context.inactiveAfter = TimeInterval(max(Preferences.inactiveDays, 1)) * 86_400
         context.largeFileThreshold = Int64(max(Preferences.largeFileMB, 1)) * 1_000_000
         context.preferredKeepers = preferredKeepers
+        // Never suggest Toss itself, or an app that's open right now.
+        context.protectedBundleIdentifiers = Set(
+            ([Bundle.main.bundleIdentifier] + NSWorkspace.shared.runningApplications.map(\.bundleIdentifier)).compactMap { $0 }
+        )
         return context
     }
 
@@ -477,9 +481,30 @@ final class AppModel {
 
     // MARK: Keep or toss
 
-    /// Everything in the category, in the order it's listed.
-    func reviewItems(in category: CleanupCategory) -> [FileItem] {
-        findings(in: category).flatMap(\.items)
+    /// One category in the order it's listed, or everything worth a look across categories, biggest first.
+    /// Safe groups stay out of the everything deck: "Select safe" handles them in one go.
+    func deckItems(for scope: ReviewScope) -> [DeckItem] {
+        switch scope {
+        case .category(let category):
+            return findings(in: category).flatMap(DeckItem.all)
+        case .everything:
+            return report.findings
+                .filter { $0.confidence == .review && !$0.category.deletesPermanently }
+                .flatMap(DeckItem.all)
+                .sorted { $0.item.size > $1.item.size }
+        }
+    }
+
+    /// The group a deck can go on to after this one: the next one in the sidebar with something in it.
+    func nextReviewCategory(after category: CleanupCategory) -> CleanupCategory? {
+        let all = CleanupCategory.allCases.filter { !$0.deletesPermanently }
+        guard let index = all.firstIndex(of: category) else { return nil }
+        return (all[(index + 1)...] + all[..<index]).first { !findings(in: $0).isEmpty }
+    }
+
+    /// How many items the everything deck would show.
+    var worthALookCount: Int {
+        report.findings.filter { $0.confidence == .review && !$0.category.deletesPermanently }.reduce(0) { $0 + $1.items.count }
     }
 
     /// Applies the decisions from the deck in one go. Kept items are ignored from now on.
@@ -497,6 +522,28 @@ final class AppModel {
 
     static func count(_ n: Int) -> String {
         n == 1 ? "1 item" : "\(n) items"
+    }
+}
+
+/// What the Keep or toss deck goes through.
+enum ReviewScope: Hashable, Identifiable {
+    case category(CleanupCategory)
+    /// Everything worth a look, from every category.
+    case everything
+
+    var id: Self { self }
+}
+
+/// A card in the deck: the item, and where it was found, so a mixed deck can say so.
+struct DeckItem: Identifiable {
+    let item: FileItem
+    let category: CleanupCategory
+    let group: String
+
+    var id: URL { item.url }
+
+    static func all(in finding: Finding) -> [DeckItem] {
+        finding.items.map { DeckItem(item: $0, category: finding.category, group: finding.title) }
     }
 }
 
