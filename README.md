@@ -1,91 +1,109 @@
-# Toss
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Toss app icon: a crumpled paper ball with a green trail">
+</p>
 
-A native macOS app that finds clutter on your Mac and lets you clear it in bulk, by group instead of file by file.
+<h1 align="center">Toss</h1>
 
-Toss moves items to the Trash, and you can undo that from the app (⌘Z) or put them back from the Trash. The only thing it deletes for good is what's already in the Trash, when you select it there and confirm.
+<p align="center">
+  <strong>Clear out what your Mac collects over time, in bulk.</strong><br>
+  A small, native macOS app. Everything stays on your Mac.
+</p>
+
+<p align="center">
+  <a href="https://github.com/rbgoncalves/toss/actions/workflows/ci.yml"><img src="https://github.com/rbgoncalves/toss/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/macOS-15%2B-black" alt="macOS 15 or later">
+  <img src="https://img.shields.io/badge/Swift-6-orange" alt="Swift 6">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.jpg" width="820" alt="Toss showing developer caches, with two build folders selected and a Move to Trash bar">
+</p>
+
+Old installers, forgotten screenshots, duplicate downloads, `node_modules` from projects you stopped touching years ago. Toss finds them, groups them by reason, and lets you clear a whole group at once instead of hunting file by file.
+
+## Highlights
+
+- **Grouped by reason.** Every group says why it's there ("Untouched for over 3 months. Rebuilt on the next build."), and every file says what matched.
+- **Safe or worth a look.** Redundant or rebuildable things are tagged **Safe**. The sidebar shows both totals separately, so it never overpromises.
+- **Keep or toss (⇧⌘R).** A card deck for going through a group one item at a time: ← trash, → keep, ↓ skip. Videos and audio play right in the card.
+- **Trash first.** Files go to the Trash and ⌘Z puts them back. Deleting right away is an opt-in setting, always confirmed, and shown in red.
+- **Keyboard friendly.** ↑↓ to move, Return to select, Space for Quick Look, ⌘A, ⌘⌫, ⌘Z.
+- **Private.** No network calls, no analytics, no account.
 
 ## What it finds
 
-| Group | Safe (redundant or rebuildable) | Worth a look |
+| Group | Safe | Worth a look |
 | --- | --- | --- |
 | Screenshots | | Screenshots older than a month, screen recordings older than a week |
 | Images | | Loose images in Downloads and on the Desktop, older than a month |
-| Large files | | Files over 200 MB not opened in 3+ months, grouped into videos, disk images, archives, images, documents and other |
-| Duplicates | Exact copies (same bytes) in Downloads, Desktop, Documents, Pictures and Movies. The copy outside Downloads, or the oldest one, is kept and never listed | |
-| Installers | `.dmg` and `.pkg` files in Downloads for apps you already have | Installers for apps that aren't installed |
-| Archives | Archives in Downloads that you already extracted | Archives older than a month that you never extracted |
-| Dev caches | Package and build caches for Xcode, SwiftPM, Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Poetry, Cargo, Go, Gradle, Dart, Deno, Playwright, Puppeteer, Cypress, Electron and JetBrains IDEs. In projects untouched for 3+ months: `node_modules` and build output (Rust `target`, Swift `.build`, Gradle `build`, `.next`, `.dart_tool`), each matched by the manifest beside it | Device support files, Xcode archives, the Maven repository, Python virtualenvs in inactive projects |
-| Trash | | Everything already in the Trash. Shown only when it isn't empty. Moving files to the Trash frees nothing until they're deleted from it |
+| Large files | | Files over 200 MB not opened in 3 months, in one list, biggest first |
+| Duplicates | Exact copies in Downloads, Desktop, Documents, Pictures and Movies. One copy always stays, and you can choose which | |
+| Installers | `.dmg` and `.pkg` files for apps you already have | Installers for apps that aren't installed |
+| Archives | Archives you already extracted | Archives older than a month that you never opened |
+| Dev caches | Caches for Xcode, SwiftPM, Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Poetry, Cargo, Go, Gradle, Dart, Deno, Playwright, Puppeteer, Cypress, Electron and JetBrains IDEs. `node_modules` and build output (`target`, `.build`, `build`, `.next`, `.dart_tool`) in projects untouched for 3 months | Device support files, Xcode archives, the Maven repository, Python virtualenvs |
+| Trash | | What's already in the Trash, shown only when it isn't empty |
 
-## Two ways to clean
+All the ages and sizes can be changed in **Settings** (⌘,).
 
-- **In bulk:** each group is split into sub-groups that share one reason. Nothing starts selected: click a sub-group to open it, click its circle to select all of it (or ⌘A for the whole group), then **Move to Trash** (⌘⌫). Shift-click selects a range. Hover a file and press Space to Quick Look it.
-- **Keep or toss (⇧⌘R):** a card deck, one item at a time. Swipe or press ← to trash, → to keep, ↓ to skip, Space to preview and ⌫ to undo. Nothing happens to your files until you confirm the summary at the end.
+## Install
 
-**Settings** (⌘,) has a few options: how old downloads, screenshots and images must be before they're suggested (30 days by default), how long a project or large file must be untouched (3 months), how big a large file is (200 MB), and whether removing files moves them to the Trash (the default) or deletes them right away. Deleting right away always asks first and can't be undone, and every button says so in red while it's on.
+There's no signed release yet. Build it from source:
 
-Anything you **Ignore** (or keep in the deck) won't be suggested again, and Undo brings it straight back. The list is stored in `~/Library/Application Support/Toss/ignored.json`, and Settings can show those items again.
+1. Install Xcode 26 or later (macOS 15 or later).
+2. Clone the repo and open `Toss.xcodeproj`.
+3. Press ⌘R.
 
-## Building
+No Apple developer account is needed: the app is signed to run locally. macOS asks once for access to Downloads. To see everything, including the Trash, give Toss **Full Disk Access** in System Settings › Privacy & Security. Toss works without it, with fewer results.
 
-Requirements: macOS 15 or later, Xcode 26 or later.
+## Try it without touching your files
 
-```sh
-open Toss.xcodeproj   # then ⌘R to run, ⌘U to test
-```
-
-From the command line:
-
-```sh
-swift test --package-path Packages/TossCore
-xcodebuild -project Toss.xcodeproj -scheme Toss -destination 'platform=macOS' build
-```
-
-### Trying it safely
-
-`Scripts/make-demo-home.sh` builds a fake home folder full of clutter (installers, screenshots, duplicates, an old `node_modules` and more). Point Toss at it with launch arguments, so nothing of yours is scanned or touched:
+`Scripts/make-demo-home.sh` builds a fake home folder full of clutter: installers, screenshots, real playable videos, photos and PDFs, duplicates, an old `node_modules`, Rust and Swift build folders, and its own Trash. Point Toss at it:
 
 ```sh
 Scripts/make-demo-home.sh /tmp/toss-demo-home
 open path/to/Toss.app --args -TossHome /tmp/toss-demo-home -TossLargeFileMB 20
 ```
 
-In Xcode, add the same arguments under Product › Scheme › Edit Scheme › Run › Arguments. The sidebar shows **Demo folder** while it's active, Keep choices aren't saved, and trashed files go to the demo folder's own `.Trash` instead of yours.
+In Xcode, add the same arguments under Product › Scheme › Edit Scheme › Run › Arguments. While demo mode is on, the sidebar says so, trashed files go to the demo folder's own `.Trash`, and nothing is remembered.
 
-The app is signed to run locally, so no developer account is needed. macOS asks once for access to Downloads. Folders such as `~/Library` and the Trash may need **Full Disk Access** (System Settings → Privacy & Security). Toss points you there if a scan is blocked.
+## Development
 
-## How it's organized
+```sh
+swift test --package-path Packages/TossCore     # the scanning logic
+xcodebuild -project Toss.xcodeproj -scheme Toss -destination 'platform=macOS' test
+```
 
 ```
-Toss/                    SwiftUI app: window, views and AppModel (state and actions)
-Packages/TossCore/       All scanning logic, with no UI. Tested with Swift Testing.
+Toss/                    SwiftUI app: window, views, and AppModel (state and actions)
+Packages/TossCore/       All scanning logic, with no UI, tested with Swift Testing
   Sources/TossCore/
-    Models.swift         CleanupCategory → Finding (a sub-group with one reason) → FileItem
-    Rules/               One Rule per category (screenshots, images, large files, duplicates,
-                         installers, archives, developer caches)
-    CleanupScanner.swift Runs the rules in parallel and streams each result as it's ready
+    Models.swift         CleanupCategory → Finding (one reason) → FileItem
+    Rules/               One Rule per group
+    CleanupScanner.swift Runs the rules in parallel and streams each result
     Trasher.swift        Moves items to the Trash and back
+Scripts/                 Demo home, demo media and the app icon
 ```
 
-Adding a cleanup type means writing a `Rule`, which returns `Finding`s for a `ScanContext`, and adding it to `CleanupScanner.defaultRules`. Rules read paths only from the `ScanContext`, so tests point them at a temporary folder. See `Tests/TossCoreTests`.
+Adding a cleanup type means writing a `Rule` that returns `Finding`s for a `ScanContext`, and adding it to `CleanupScanner.defaultRules`. Rules only read paths from the `ScanContext`, so tests run against a temporary folder. The Xcode project uses folder-synced groups, so new files under `Toss/` are picked up without editing the project.
 
-The Xcode project uses folder-synced groups: files you add under `Toss/` are picked up automatically, with no project file changes.
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Principles
 
-- **Nothing leaves the Mac.** No network calls, no analytics.
-- **Trash, never delete.** Every action can be undone.
-- **Explain every suggestion.** Each group says why it's there, and each file says what matched.
-- **Bulk first.** You act on groups. Single files are one click away when you want to look closer.
+- **Nothing leaves the Mac.**
+- **Trash first.** Every default action can be undone.
+- **Explain every suggestion.**
+- **Bulk first.** Act on groups; single files are one click away.
+- **Nothing selected for you.** You choose what goes.
 
 ## Roadmap
 
-- The Photos library (through PhotoKit, so deletions land in Recently Deleted)
-- App leftovers in `~/Library` from apps that were removed
-- On-device sorting of unclear files with Apple's Foundation Models (macOS 26), opt-in
-- Settings for project folders and time thresholds
-- Keyboard navigation between groups and items in the list
+- The Photos library, through PhotoKit, so deletions land in Recently Deleted
+- Leftovers in `~/Library` from apps that were removed
+- Opt-in, on-device sorting of unclear files with Apple's Foundation Models
+- A signed, notarized release
 
 ## License
 
-Not chosen yet.
+[MIT](LICENSE)
