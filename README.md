@@ -5,8 +5,8 @@
 <h1 align="center">Toss</h1>
 
 <p align="center">
-  <strong>Clear out what your Mac collects over time, in bulk.</strong><br>
-  A small, native macOS app. Everything stays on your Mac.
+  <strong>Keep or toss: go through your Mac's clutter like a deck of cards.</strong><br>
+  A small, native macOS app that tells you why each file is there. Everything stays on your Mac.
 </p>
 
 <p align="center">
@@ -17,38 +17,70 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.jpg" width="820" alt="Toss showing developer caches, with two build folders selected and a Move to Trash bar">
+  <img src="docs/keep-or-toss.jpg" width="760" alt="The Keep or toss deck showing a photo from Downloads, with trash and keep buttons and a running total of 627 kB to toss">
 </p>
 
-Old installers, forgotten screenshots, duplicate downloads, `node_modules` from projects you stopped touching years ago. Toss finds them, groups them by reason, and lets you clear a whole group at once instead of hunting file by file.
+Screenshots from last year, photos saved once and forgotten, exports, installers, duplicate downloads. Most cleaners show you one big number and a Clean button. Toss shows you the actual files, says why each one is there, and lets you decide quickly.
 
-## Highlights
+## Keep or toss
 
-- **Grouped by reason.** Every group says why it's there ("Untouched for over 3 months. Rebuilt on the next build."), and every file says what matched.
-- **Safe or worth a look.** Redundant or rebuildable things are tagged **Safe**. The sidebar shows both totals separately, so it never overpromises.
-- **Keep or toss (⇧⌘R).** A card deck for going through a group one item at a time: ← trash, → keep, ↓ skip. Videos and audio play right in the card.
-- **Trash first.** Files go to the Trash and ⌘Z puts them back. Deleting right away is an opt-in setting, always confirmed, and shown in red.
-- **Keyboard friendly.** ↑↓ to move, Return to select, Space for Quick Look, ⌘A, ⌘⌫, ⌘Z.
-- **Private.** No network calls, no analytics, no account.
+Open any group and press **⇧⌘R**. Toss deals its files one at a time:
+
+- **←** toss it, **→** keep it, **↓** skip it, **⌫** undo. Or swipe.
+- Photos, PDFs and documents show a preview; **videos and audio play right in the card**.
+- A running total shows how much you're about to free.
+- Nothing happens until you confirm the summary at the end. Tossed files go to the Trash; kept ones aren't suggested again.
+
+## Every suggestion explains itself
+
+Files are grouped by a single reason, and the reason is always on screen: *"Saved over a month ago and left here."*, *"Not opened in 3 months."*, *"Same as Invoice.pdf in Documents."* Each file shows where it lives and when it was last used.
+
+Redundant or rebuildable things are tagged **Safe**. Everything else is **worth a look**. The sidebar keeps the two totals apart, so Toss never overpromises.
 
 ## What it finds
 
-| Group | Safe | Worth a look |
-| --- | --- | --- |
-| Screenshots | | Screenshots older than a month, screen recordings older than a week |
-| Images | | Loose images in Downloads and on the Desktop, older than a month |
-| Large files | | Files over 200 MB not opened in 3 months, in one list, biggest first |
-| Duplicates | Exact copies in Downloads, Desktop, Documents, Pictures and Movies. One copy always stays, and you can choose which | |
-| Installers | `.dmg` and `.pkg` files for apps you already have | Installers for apps that aren't installed |
-| Archives | Archives you already extracted | Archives older than a month that you never opened |
-| Dev caches | Caches for Xcode, SwiftPM, Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Poetry, Cargo, Go, Gradle, Dart, Deno, Playwright, Puppeteer, Cypress, Electron and JetBrains IDEs. `node_modules` and build output (`target`, `.build`, `build`, `.next`, `.dart_tool`) in projects untouched for 3 months | Device support files, Xcode archives, the Maven repository, Python virtualenvs |
-| Trash | | What's already in the Trash, shown only when it isn't empty |
+| Group | What's in it |
+| --- | --- |
+| **Screenshots** | Screenshots older than a month, screen recordings older than a week |
+| **Images** | Photos and images left in Downloads or on the Desktop |
+| **Large files** | Files over 200 MB you haven't opened in 3 months, biggest first |
+| **Duplicates** | Exact copies (Safe). One copy always stays, and you can choose which |
+| **Installers** | `.dmg` and `.pkg` files for apps you already have (Safe), and ones for apps you never installed |
+| **Archives** | Archives you already extracted (Safe), and ones you never opened |
+| **Trash** | What's already in the Trash, shown only when it isn't empty |
 
 All the ages and sizes can be changed in **Settings** (⌘,).
 
+### For developers too
+
+Toss also finds rebuildable developer clutter, all tagged Safe: caches for Xcode, SwiftPM, Homebrew, npm, pnpm, Yarn, Bun, pip, uv, Poetry, Cargo, Go, Gradle, Dart, Deno, Playwright, Puppeteer, Cypress, Electron and JetBrains IDEs, plus `node_modules` and build folders (`target`, `.build`, `build`, `.next`, `.dart_tool`) in projects you haven't touched in 3 months.
+
+<p align="center">
+  <img src="docs/dev-caches.jpg" width="760" alt="Toss showing developer caches, each group tagged Safe with its reason, and two build folders selected">
+</p>
+
+## Safe by design
+
+- **Trash first.** Files go to the Trash and **⌘Z** puts them back. Deleting right away is an opt-in setting, always confirmed and shown in red.
+- **Nothing selected for you.** You choose what goes.
+- **Nothing leaves your Mac.** No network calls, no analytics, no account.
+
+## Fast with a keyboard
+
+| | |
+| --- | --- |
+| **⇧⌘R** | Keep or toss the open group |
+| **↑ ↓** | Move through files |
+| **Return** | Select the file |
+| **Space** | Quick Look |
+| **⌘A / ⇧⌘A** | Select all / none |
+| **⌘⌫** | Move the selection to the Trash |
+| **⌘Z** | Undo |
+| **⌘1 – ⌘8** | Jump to a group |
+
 ## Install
 
-There's no signed release yet. Build it from source:
+There's no signed release yet, so build it from source:
 
 1. Install Xcode 26 or later (macOS 15 or later).
 2. Clone the repo and open `Toss.xcodeproj`.
@@ -58,7 +90,7 @@ No Apple developer account is needed: the app is signed to run locally. macOS as
 
 ## Try it without touching your files
 
-`Scripts/make-demo-home.sh` builds a fake home folder full of clutter: installers, screenshots, real playable videos, photos and PDFs, duplicates, an old `node_modules`, Rust and Swift build folders, and its own Trash. Point Toss at it:
+`Scripts/make-demo-home.sh` builds a fake home folder full of clutter: screenshots, photos, playable videos, PDFs, duplicates, installers, an old `node_modules`, Rust and Swift build folders, and its own Trash. Point Toss at it:
 
 ```sh
 Scripts/make-demo-home.sh /tmp/toss-demo-home
@@ -89,19 +121,10 @@ Adding a cleanup type means writing a `Rule` that returns `Finding`s for a `Scan
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-## Principles
-
-- **Nothing leaves the Mac.**
-- **Trash first.** Every default action can be undone.
-- **Explain every suggestion.**
-- **Bulk first.** Act on groups; single files are one click away.
-- **Nothing selected for you.** You choose what goes.
-
 ## Roadmap
 
+- **On-device help for unclear files**, opt-in, with Apple's Foundation Models: "receipt", "meme", "boarding pass from 2023". Nothing leaves the Mac.
 - The Photos library, through PhotoKit, so deletions land in Recently Deleted
-- Leftovers in `~/Library` from apps that were removed
-- Opt-in, on-device sorting of unclear files with Apple's Foundation Models
 - A signed, notarized release
 
 ## License

@@ -25,12 +25,9 @@ cd "$DEMO"
 
 OLD=202401151200        # January 2024
 OLDER=202304011000      # April 2023
-ICONS=/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources
 
 # A file of random bytes, so unrelated files never look like duplicates. Size in KB.
 blob() { mkdir -p "$(dirname "$1")"; head -c $(($2 * 1024)) /dev/urandom > "$1"; }
-# A real PNG (rendered from a system icon), so thumbnails have something to show.
-picture() { mkdir -p "$(dirname "$1")"; sips -s format "${3:-png}" -Z 640 "$ICONS/$2.icns" --out "$1" >/dev/null 2>&1; }
 old() { touch -t "$OLD" "$@"; }
 
 # A real, playable clip of about the given size in MB, so Quick Look can play it.
@@ -61,23 +58,17 @@ blob "Downloads/Fonts.zip" 1536 && mkdir -p "Downloads/Fonts" && blob "Downloads
 blob "Downloads/old-report.tar.gz" 900 && old "Downloads/old-report.tar.gz"
 
 # Screenshots and a screen recording on the Desktop
-# Twelve different system icons stand in for screenshots.
-i=0
-for icon in $(ls "$ICONS" | grep '\.icns$' | grep -E 'Alert|Bookmark|Favorite|Network|Folder|Trash|Info|Burning|Computer|Clipping' | sed 's/\.icns$//' | head -12); do
-  i=$((i + 1))
+for i in $(seq 1 12); do
   file="Desktop/Screenshot 2024-01-$(printf %02d $i) at 10.$(printf %02d $i).00.png"
-  picture "$file" "$icon" && old "$file"
+  document "$file" "shot-$i" 300 && old "$file"
 done
-picture "Desktop/Screenshot 2026-12-18 at 09.30.00.png" GenericDocumentIcon   # recent: left alone
+document "Desktop/Screenshot 2026-12-18 at 09.30.00.png" "shot-recent" 300   # recent: left alone
 video "Desktop/Screen Recording 2024-02-01 at 09.00.00.mov" 6 "Screen Recording" && old "Desktop/Screen Recording 2024-02-01 at 09.00.00.mov"
 
-# Loose images in Downloads and on the Desktop
-picture "Downloads/meme.jpg" GenericApplicationIcon jpeg && old "Downloads/meme.jpg"
-picture "Downloads/IMG_2041.jpg" UserIcon jpeg && old "Downloads/IMG_2041.jpg"
-picture "Downloads/IMG_2042.jpg" com.apple.macbookpro-16-space-gray jpeg || picture "Downloads/IMG_2042.jpg" GenericDocumentIcon jpeg
-old "Downloads/IMG_2042.jpg"
-picture "Downloads/wallpaper-final.jpg" ApplicationsFolderIcon jpeg && old "Downloads/wallpaper-final.jpg"
-picture "Desktop/inspiration.png" HomeFolderIcon && old "Desktop/inspiration.png"
+# Loose photos in Downloads and on the Desktop
+for name in Downloads/meme.jpg Downloads/IMG_2041.jpg Downloads/IMG_2042.jpg Downloads/wallpaper-final.jpg Desktop/inspiration.png; do
+  document "$name" "$(basename "$name")" 400 && old "$name"
+done
 
 # Large files nobody opened in a while (use -TossLargeFileMB 20)
 video "Movies/Old Export.mov" 46 && old "Movies/Old Export.mov"
