@@ -74,7 +74,7 @@ Toss also finds developer clutter, in four groups by what happens after you remo
 - **Worth checking first**: device support files, Xcode archives, the Maven repository and Python virtualenvs, each with a note on why it might matter.
 
 <p align="center">
-  <img src="docs/dev-caches.jpg" width="760" alt="Toss showing developer caches, each group tagged Safe with its reason, and two build folders selected">
+  <img src="docs/dev-caches.jpg" width="760" alt="Toss showing developer caches, each group tagged Safe with its reason, and two package caches selected">
 </p>
 
 ## Safe by design
